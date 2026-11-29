@@ -23,6 +23,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { clampNumber, sanitizeInput } from '../utils/security';
+import { getExerciseImageUrl } from '../utils/exerciseImages';
 
 interface LiveWorkoutProps {
   session: WorkoutSession;
@@ -51,7 +52,7 @@ function getTodayLabel() {
 const REST_IMAGES = [
   'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=700&h=400&fit=crop',
   'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=700&h=400&fit=crop',
-  'https://images.unsplash.com/photo-1516407718571-40c19babb26e?w=700&h=400&fit=crop',
+  'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=700&h=400&fit=crop',
 ];
 const REST_QUOTES = [
   'Recovery is not the absence of training - it IS training.',
@@ -63,8 +64,12 @@ const pickedImage = REST_IMAGES[Math.floor(Math.random() * REST_IMAGES.length)];
 const pickedQuote = REST_QUOTES[Math.floor(Math.random() * REST_QUOTES.length)];
 
 // RPE Info Tooltip
-const RPE_TOOLTIP: React.FC<{ onClose: () => void }> = ({ onClose }) => (
-  <div className="absolute top-full left-0 mt-1 z-30 w-56 bg-[#1a1a1a] text-[#f8f7f4] p-3 shadow-[4px_4px_0_#ff4d00] border border-[#ff4d00]">
+const RPE_TOOLTIP: React.FC<{ onClose: () => void; alignRight?: boolean }> = ({ onClose, alignRight = false }) => (
+  <div
+    className={`absolute top-full ${
+      alignRight ? 'right-0' : 'left-0'
+    } mt-1 z-30 w-56 max-w-[calc(100vw-32px)] bg-[#1a1a1a] text-[#f8f7f4] p-3 shadow-[4px_4px_0_#ff4d00] border border-[#ff4d00]`}
+  >
     <div className="flex justify-between items-center mb-2">
       <span className="font-mono text-[0.6rem] font-black uppercase text-[#ff4d00]">RPE Scale</span>
       <button type="button" onClick={onClose} className="cursor-pointer text-[#f8f7f4]/60 hover:text-[#f8f7f4]">
@@ -94,12 +99,13 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
   const [searchQuery, setSearchQuery]   = useState('');
   const [selectedMuscle, setSelectedMuscle] = useState<string>('All');
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
-  const [showRpeInfo, setShowRpeInfo]   = useState(false);
+  const [rpeInfoExerciseId, setRpeInfoExerciseId] = useState<string | null>(null);
   const [showCompleteToast, setShowCompleteToast] = useState(true);
 
   const [inputStates, setInputStates] = useState<{
-    [exerciseId: string]: { weight: number; reps: number; rpe: number };
+    [exerciseId: string]: { weight: string; reps: string; rpe: string };
   }>({});
+  const [repErrorExerciseId, setRepErrorExerciseId] = useState<string | null>(null);
 
   const muscleOptions: (MuscleGroup | 'All')[] = ['All', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core'];
 
@@ -110,30 +116,47 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
     return matchSearch && matchMuscle;
   });
 
-  const handleInputChange = (exerciseId: string, field: 'weight' | 'reps' | 'rpe', value: number) => {
-    const clamped =
+  const handleInputChange = (exerciseId: string, field: 'weight' | 'reps' | 'rpe', rawValue: string) => {
+    const cleaned =
       field === 'weight'
-        ? clampNumber(value, 0, 2500)
-        : field === 'reps'
-          ? Math.round(clampNumber(value, 1, 500))
-          : clampNumber(value, 1, 10);
+        ? rawValue.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1').slice(0, 7)
+        : rawValue.replace(/[^0-9]/g, '').slice(0, 4);
+
+    if (field === 'reps' && repErrorExerciseId === exerciseId) {
+      setRepErrorExerciseId(null);
+    }
 
     setInputStates(prev => ({
       ...prev,
       [exerciseId]: {
-        ...(prev[exerciseId] || { weight: weightUnit === 'kg' ? 60 : 135, reps: 10, rpe: 8 }),
-        [field]: clamped,
+        ...(prev[exerciseId] || { weight: '', reps: '', rpe: '' }),
+        [field]: cleaned,
       },
     }));
   };
 
   const handleLogSet = (e: React.FormEvent, exerciseId: string) => {
     e.preventDefault();
-    const state = inputStates[exerciseId] || { weight: weightUnit === 'kg' ? 60 : 135, reps: 10, rpe: 8 };
-    const safeWeight = clampNumber(state.weight, 0, 2500);
-    const safeReps = Math.round(clampNumber(state.reps, 1, 500));
-    const safeRpe = clampNumber(state.rpe, 1, 10);
+    const state = inputStates[exerciseId] || { weight: '', reps: '', rpe: '' };
+    const parsedWeight = state.weight.trim() === '' ? 0 : parseFloat(state.weight);
+    const parsedReps = parseInt(state.reps.trim(), 10);
+    const parsedRpe = state.rpe.trim() === '' ? 8 : parseFloat(state.rpe);
+
+    if (Number.isNaN(parsedReps) || parsedReps < 1) {
+      setRepErrorExerciseId(exerciseId);
+      return;
+    }
+
+    const safeWeight = clampNumber(Number.isNaN(parsedWeight) ? 0 : parsedWeight, 0, 2500);
+    const safeReps = Math.round(clampNumber(parsedReps, 1, 500));
+    const safeRpe = clampNumber(Number.isNaN(parsedRpe) ? 8 : parsedRpe, 1, 10);
     onLogSet(exerciseId, safeWeight, safeReps, safeRpe);
+
+    setInputStates(prev => ({
+      ...prev,
+      [exerciseId]: { weight: '', reps: '', rpe: '' },
+    }));
+    setRepErrorExerciseId(null);
   };
 
   const formatDuration = (secs: number) => {
@@ -262,13 +285,25 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
             <div className="space-y-3">
               {activeDay.exercises.map((dex, index) => {
                 const ex = exercises.find(e => e.id === dex.exerciseId);
+                const exName = ex?.name || 'Exercise';
                 return (
-                  <div key={index} className="flex justify-between items-center p-3 bg-[#f8f7f4] border border-[#1a1a1a]/10">
-                    <div>
-                      <span className="font-mono text-[0.7rem] uppercase font-bold text-[#1a1a1a]">{ex?.name || 'Exercise'}</span>
-                      <span className="font-mono text-[0.55rem] text-[#1a1a1a]/50 uppercase block">{ex?.muscleGroup} | {ex?.equipment}</span>
+                  <div key={index} className="flex justify-between items-center gap-3 p-3 bg-[#f8f7f4] border border-[#1a1a1a]/10">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 shrink-0 border border-[#1a1a1a]/20 flex items-center justify-center overflow-hidden p-1" style={{ backgroundColor: '#ffffff' }}>
+                        <img
+                          src={getExerciseImageUrl(exName)}
+                          alt={exName}
+                          loading="lazy"
+                          className="w-full h-full object-contain"
+                          onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-mono text-[0.7rem] uppercase font-bold text-[#1a1a1a] block truncate">{exName}</span>
+                        <span className="font-mono text-[0.55rem] text-[#1a1a1a]/50 uppercase block">{ex?.muscleGroup} | {ex?.equipment}</span>
+                      </div>
                     </div>
-                    <span className="font-mono text-xs font-bold text-[#1a1a1a]/80 bg-white border border-[#1a1a1a]/20 px-2 py-0.5 shadow-sm">
+                    <span className="font-mono text-xs font-bold text-[#1a1a1a]/80 bg-white border border-[#1a1a1a]/20 px-2 py-0.5 shadow-sm shrink-0">
                       {dex.sets}x{dex.reps}
                     </span>
                   </div>
@@ -397,10 +432,10 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
               {getTodayLabel()}
             </span>
           </div>
-          <h2 className="font-oswald text-4xl md:text-5xl uppercase font-semibold text-[#1a1a1a] leading-tight">
+          <h2 className="font-oswald text-3xl sm:text-4xl md:text-5xl uppercase font-semibold text-[#1a1a1a] leading-tight break-words">
             {session.title}
           </h2>
-          <div className="font-mono text-xs text-[#1a1a1a]/60 mt-3 flex items-center gap-4 font-semibold">
+          <div className="font-mono text-xs text-[#1a1a1a]/60 mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
             <span>{formatDuration(session.durationSeconds)} elapsed</span>
             <span>|</span>
             <span>{toDisplayWeight(session.totalVolumeLbs, weightUnit).toLocaleString()} {weightUnit} volume</span>
@@ -408,12 +443,12 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
             <span>{session.exerciseGroups.reduce((a, g) => a + g.sets.length, 0)} sets logged</span>
           </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <button type="button" onClick={() => setIsAddDrawerOpen(v => !v)} className="action-btn">
+        <div className="flex items-center gap-3 w-full md:w-auto shrink-0">
+          <button type="button" onClick={() => setIsAddDrawerOpen(v => !v)} className="action-btn flex-1 md:flex-initial justify-center">
             <Plus className="w-4 h-4" />
             <span>Add Exercise</span>
           </button>
-          <button type="button" onClick={onFinishWorkout} className="action-btn primary">
+          <button type="button" onClick={onFinishWorkout} className="action-btn primary flex-1 md:flex-initial justify-center">
             <Check className="w-4 h-4" />
             <span>Complete</span>
           </button>
@@ -421,7 +456,7 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
       </div>
 
       {/* Filter bar */}
-      <div className="border-2 border-[#1a1a1a] p-4 bg-white flex flex-col md:flex-row gap-4 items-center justify-between shadow-[2px_2px_0_#1a1a1a]">
+      <div className="border-2 border-[#1a1a1a] p-4 bg-white flex flex-col md:flex-row gap-3 md:gap-4 items-stretch md:items-center justify-between shadow-[2px_2px_0_#1a1a1a]">
         <input
           type="text"
           maxLength={80}
@@ -430,7 +465,7 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
           placeholder="Filter exercises..."
           className="font-mono text-sm border-none focus:outline-none flex-1 w-full bg-transparent"
         />
-        <div className="flex gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+        <div className="flex gap-1.5 flex-wrap w-full md:w-auto">
           {muscleOptions.map(m => (
             <button
               type="button"
@@ -477,48 +512,189 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
       <div className="grid grid-cols-1 gap-8">
         {session.exerciseGroups.map(group => {
           const inputs = inputStates[group.exerciseId] || {
-            weight: weightUnit === 'kg' ? 60 : 135,
-            reps: 10,
-            rpe: 8,
+            weight: '',
+            reps: '',
+            rpe: '',
           };
+          const hasRepError = repErrorExerciseId === group.exerciseId;
           const targetSets = group.targetSets;
           const done       = group.sets.length;
           const progress   = targetSets ? Math.min(done / targetSets, 1) : null;
 
           return (
-            <div key={group.exerciseId} className="border-2 border-[#1a1a1a] bg-white p-6 shadow-[4px_4px_0_#1a1a1a]">
-              <div className="flex justify-between items-start pb-3 mb-4 border-b-2 border-[#1a1a1a]">
-                <div>
-                  <h3 className="font-oswald text-2xl uppercase font-semibold text-[#1a1a1a]">
-                    {group.exerciseName}
-                  </h3>
-                  <div className="flex items-center gap-3 mt-1 flex-wrap">
-                    <span className="font-mono text-[0.6rem] text-[#1a1a1a]/60 uppercase">
-                      {group.muscleGroup} | {group.equipment}
-                    </span>
-                    {group.targetSets && group.targetReps && (
-                      <span className="font-mono text-[0.6rem] bg-[#ff4d00] text-white px-1.5 py-0.5 font-bold uppercase">
-                        Target: {group.targetSets}x{group.targetReps}
+            <div key={group.exerciseId} className="border-2 border-[#1a1a1a] bg-white p-4 sm:p-6 shadow-[4px_4px_0_#1a1a1a]">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 pb-3 mb-4 border-b-2 border-[#1a1a1a]">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 border-2 border-[#1a1a1a] flex items-center justify-center overflow-hidden p-1" style={{ backgroundColor: '#ffffff' }}>
+                    <img
+                      src={getExerciseImageUrl(group.exerciseName)}
+                      alt={group.exerciseName}
+                      loading="lazy"
+                      className="w-full h-full object-contain"
+                      onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-oswald text-xl sm:text-2xl uppercase font-semibold text-[#1a1a1a] leading-tight break-words">
+                      {group.exerciseName}
+                    </h3>
+                    <div className="flex items-center gap-2 sm:gap-3 mt-1 flex-wrap">
+                      <span className="font-mono text-[0.6rem] text-[#1a1a1a]/60 uppercase">
+                        {group.muscleGroup} | {group.equipment}
                       </span>
-                    )}
+                      {group.targetSets && group.targetReps && (
+                        <span className="font-mono text-[0.6rem] bg-[#ff4d00] text-white px-1.5 py-0.5 font-bold uppercase">
+                          Target: {group.targetSets}x{group.targetReps}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="flex sm:block items-center justify-between sm:text-right border-t sm:border-t-0 border-[#1a1a1a]/10 pt-2 sm:pt-0">
                   <span className="font-mono text-[0.65rem] text-[#1a1a1a]/60 font-semibold uppercase block">
                     {group.previousMaxLbs > 0 ? `MAX: ${displayWeight(group.previousMaxLbs)} ${weightUnit}` : 'MAX: --'}
                   </span>
                   {progress !== null && (
-                    <div className="mt-2 w-24">
+                    <div className="sm:mt-2 w-28 sm:w-24">
                       <div className="h-1.5 bg-[#1a1a1a]/10 border border-[#1a1a1a]/20">
                         <div className="h-full bg-[#ff4d00] transition-all" style={{ width: `${progress * 100}%` }} />
                       </div>
-                      <span className="font-mono text-[0.55rem] text-[#1a1a1a]/50 uppercase">{done}/{targetSets} sets</span>
+                      <span className="font-mono text-[0.55rem] text-[#1a1a1a]/50 uppercase block text-right">{done}/{targetSets} sets</span>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* MOBILE SET LOGGER (Zero horizontal scroll) */}
+              <div className="block md:hidden space-y-3">
+                {group.sets.length > 0 && (
+                  <div className="space-y-2">
+                    {group.sets.map(setLog => (
+                      <div
+                        key={setLog.id}
+                        className={`px-3 py-2.5 border flex items-center justify-between gap-2 ${
+                          setLog.isPR
+                            ? 'bg-[#fffbeb] text-[#92400e] border-[#f59e0b]'
+                            : 'bg-[#f0fdf4] text-[#166534] border-[#166534]/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="font-mono text-xs font-bold px-1.5 py-0.5 bg-[#1a1a1a] text-white">
+                            0{setLog.setNumber}
+                          </span>
+                          <span className="font-mono text-sm font-bold truncate">
+                            {displayWeight(setLog.weightLbs)} {weightUnit} x {setLog.reps}
+                          </span>
+                          <span className="font-mono text-[0.6rem] uppercase opacity-75">
+                            RPE {setLog.rpe || 8}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[0.62rem] font-bold uppercase inline-flex items-center gap-1 shrink-0">
+                          {setLog.isPR ? (
+                            <>
+                              <Trophy className="w-3.5 h-3.5 text-[#ff4d00]" />
+                              PR
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              Done
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={e => handleLogSet(e, group.exerciseId)}
+                  className="bg-[#f8f7f4] border-2 border-[#1a1a1a] p-3 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold uppercase bg-[#1a1a1a] text-white px-2 py-0.5">
+                        Set 0{group.sets.length + 1}
+                      </span>
+                      <span className="font-mono text-[0.62rem] uppercase text-[#1a1a1a]/60 font-bold">
+                        Prev: {group.previousMaxLbs > 0 ? `${displayWeight(group.previousMaxLbs)} ${weightUnit}` : '--'}
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRpeInfoExerciseId(prev =>
+                            prev === group.exerciseId ? null : group.exerciseId
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#1a1a1a] bg-white font-mono text-[0.58rem] uppercase font-bold cursor-pointer"
+                      >
+                        RPE Scale
+                        <span className="font-black text-[#ff4d00]">i</span>
+                      </button>
+                      {rpeInfoExerciseId === group.exerciseId && (
+                        <RPE_TOOLTIP alignRight onClose={() => setRpeInfoExerciseId(null)} />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
+                        Weight ({weightUnit})
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={inputs.weight}
+                        onChange={e => handleInputChange(group.exerciseId, 'weight', e.target.value)}
+                        className="border-2 border-[#1a1a1a] px-2 py-2 w-full font-mono text-base font-bold text-center bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
+                        Reps
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="0"
+                        value={inputs.reps}
+                        onChange={e => handleInputChange(group.exerciseId, 'reps', e.target.value)}
+                        className={`border-2 px-2 py-2 w-full font-mono text-base font-bold text-center bg-white ${
+                          hasRepError ? 'border-[#ff4d00] ring-2 ring-[#ff4d00]/40' : 'border-[#1a1a1a]'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
+                        RPE
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="8"
+                        value={inputs.rpe}
+                        onChange={e => handleInputChange(group.exerciseId, 'rpe', e.target.value)}
+                        className="border-2 border-[#1a1a1a] px-2 py-2 w-full font-mono text-base font-bold text-center bg-white"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-[#1a1a1a] text-[#f8f7f4] border-2 border-[#1a1a1a] shadow-[3px_3px_0_#ff4d00] active:translate-y-0.5 active:shadow-none font-oswald uppercase text-sm tracking-wider font-bold cursor-pointer hover:bg-[#ff4d00] transition"
+                  >
+                    Log Set 0{group.sets.length + 1}
+                  </button>
+                </form>
+              </div>
+
+              {/* DESKTOP TABLE VIEW */}
+              <div className="hidden md:block">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b-2 border-[#1a1a1a]">
@@ -531,14 +707,20 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
                           RPE
                           <button
                             type="button"
-                            onClick={() => setShowRpeInfo(v => !v)}
+                            onClick={() =>
+                              setRpeInfoExerciseId(prev =>
+                                prev === group.exerciseId ? null : group.exerciseId
+                              )
+                            }
                             className="inline-flex items-center justify-center w-4 h-4 border border-[#1a1a1a] bg-[#1a1a1a]/10 hover:bg-[#ff4d00] hover:text-white transition text-[0.5rem] font-black cursor-pointer"
                             aria-label="RPE scale guide"
                           >
                             i
                           </button>
                         </span>
-                        {showRpeInfo && <RPE_TOOLTIP onClose={() => setShowRpeInfo(false)} />}
+                        {rpeInfoExerciseId === group.exerciseId && (
+                          <RPE_TOOLTIP onClose={() => setRpeInfoExerciseId(null)} />
+                        )}
                       </th>
                       <th className="font-mono text-[0.6rem] uppercase p-3 text-right">Status</th>
                     </tr>
@@ -581,33 +763,33 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
                       </td>
                       <td className="p-2">
                         <input
-                          type="number"
-                          min={0}
-                          max={2500}
-                          step={weightUnit === 'kg' ? '0.25' : '2.5'}
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0"
                           value={inputs.weight}
-                          onChange={e => handleInputChange(group.exerciseId, 'weight', parseFloat(e.target.value) || 0)}
+                          onChange={e => handleInputChange(group.exerciseId, 'weight', e.target.value)}
                           className="border-2 border-[#1a1a1a] p-1.5 w-20 font-mono text-sm bg-white"
                         />
                       </td>
                       <td className="p-2">
                         <input
-                          type="number"
-                          min={1}
-                          max={500}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="0"
                           value={inputs.reps}
-                          onChange={e => handleInputChange(group.exerciseId, 'reps', parseInt(e.target.value, 10) || 1)}
-                          className="border-2 border-[#1a1a1a] p-1.5 w-16 font-mono text-sm bg-white"
+                          onChange={e => handleInputChange(group.exerciseId, 'reps', e.target.value)}
+                          className={`border-2 p-1.5 w-16 font-mono text-sm bg-white ${
+                            hasRepError ? 'border-[#ff4d00] ring-2 ring-[#ff4d00]/40' : 'border-[#1a1a1a]'
+                          }`}
                         />
                       </td>
                       <td className="p-2">
                         <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          step={1}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="8"
                           value={inputs.rpe}
-                          onChange={e => handleInputChange(group.exerciseId, 'rpe', parseInt(e.target.value, 10) || 8)}
+                          onChange={e => handleInputChange(group.exerciseId, 'rpe', e.target.value)}
                           className="border-2 border-[#1a1a1a] p-1.5 w-16 font-mono text-sm bg-white"
                         />
                       </td>

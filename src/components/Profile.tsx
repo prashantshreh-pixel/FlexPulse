@@ -1,14 +1,22 @@
 import React, { useState, useEffect } from 'react';
-import { User, Award, Dumbbell, Upload, Save, HelpCircle, Edit3, X, Ruler } from 'lucide-react';
+import { User, Award, Dumbbell, Upload, Save, HelpCircle, Edit3, X, Ruler, Server } from 'lucide-react';
 import { WorkoutProgram, PersonalRecord } from '../types';
 import {
   MAX_IMAGE_FILE_BYTES,
-  formatApiError,
   isValidImageSrc,
   isValidUsername,
   sanitizeInput,
   sanitizeText,
 } from '../utils/security';
+import {
+  ProfilePayload,
+  ServerConfig,
+  apiGetProfile,
+  apiUpdateProfile,
+  getServerConfig,
+  isLocalToken,
+} from '../utils/api';
+import { ServerConfigModal } from './ServerConfigModal';
 
 interface ProfileProps {
   token: string | null;
@@ -18,6 +26,7 @@ interface ProfileProps {
   onActivateRoutine: (id: string | null) => void;
   prs: PersonalRecord[];
   onUnauthorized?: () => void;
+  onAuthUpdated?: (newToken: string | undefined, newUsername: string) => void;
 }
 
 interface ProfileFields {
@@ -41,7 +50,15 @@ interface ProfileFields {
   };
 }
 
-const ALLOWED_IMAGE_MIME = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_MIME = [
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/bmp',
+];
 
 export const Profile: React.FC<ProfileProps> = ({
   token,
@@ -50,14 +67,15 @@ export const Profile: React.FC<ProfileProps> = ({
   activeRoutineId,
   onActivateRoutine,
   onUnauthorized,
+  onAuthUpdated,
 }) => {
-  const [profileData, setProfileData] = useState<ProfileFields>({
+  const [profileData, setProfileData] = useState<ProfilePayload>({
     username: username || '',
     email: '',
     password: '',
     profile: {
       preferred_unit: 'lbs',
-      default_rest_duration: 90,
+      default_rest_duration: 120,
       bio: '',
       profile_picture: '',
       background_picture: '',
@@ -72,49 +90,26 @@ export const Profile: React.FC<ProfileProps> = ({
     },
   });
 
-  const [originalData, setOriginalData] = useState<ProfileFields | null>(null);
+  const [originalData, setOriginalData] = useState<ProfilePayload | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [serverConfig, setServerConfig] = useState<ServerConfig>(() => getServerConfig());
 
   useEffect(() => {
     async function getProfile() {
       if (!token) return;
       try {
-        const res = await fetch('/api/profile/', {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        if (res.status === 401 || res.status === 403) {
+        const res = await apiGetProfile(token, username || 'Athlete');
+        if (res.unauthorized) {
           onUnauthorized?.();
           return;
         }
-        if (res.ok) {
-          const data = await res.json();
-          const loaded: ProfileFields = {
-            username: data.username || '',
-            email: data.email || '',
-            password: '',
-            profile: {
-              preferred_unit: data.profile?.preferred_unit || 'lbs',
-              default_rest_duration: data.profile?.default_rest_duration || 90,
-              bio: data.profile?.bio || '',
-              profile_picture: isValidImageSrc(data.profile?.profile_picture || '') ? data.profile.profile_picture : '',
-              background_picture: isValidImageSrc(data.profile?.background_picture || '') ? data.profile.background_picture : '',
-              height: data.profile?.height || '',
-              weight: data.profile?.weight || '',
-              body_fat: data.profile?.body_fat || '',
-              chest: data.profile?.chest || '',
-              waist: data.profile?.waist || '',
-              biceps: data.profile?.biceps || '',
-              thighs: data.profile?.thighs || '',
-              calves: data.profile?.calves || '',
-            },
-          };
-          setProfileData(loaded);
-          setOriginalData(loaded);
+        if (res.data) {
+          setProfileData(res.data);
+          setOriginalData(res.data);
         }
       } catch (err) {
         console.error('Failed to load user profile:', err);
@@ -123,19 +118,21 @@ export const Profile: React.FC<ProfileProps> = ({
       }
     }
     getProfile();
-  }, [token, onUnauthorized]);
+  }, [token, username, onUnauthorized]);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'avatar' | 'bg') => {
     if (!isEditing) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!ALLOWED_IMAGE_MIME.includes(file.type)) {
-      setMessage({ text: 'Only PNG, JPEG, WEBP, or GIF images are supported.', type: 'error' });
+    if (!ALLOWED_IMAGE_MIME.includes(file.type.toLowerCase())) {
+      setMessage({ text: 'Only PNG, JPEG, WEBP, GIF, AVIF, or BMP images are supported.', type: 'error' });
+      e.target.value = '';
       return;
     }
     if (file.size > MAX_IMAGE_FILE_BYTES) {
-      setMessage({ text: 'Image file size must be 2MB or smaller.', type: 'error' });
+      setMessage({ text: 'Image file size must be 10MB or smaller.', type: 'error' });
+      e.target.value = '';
       return;
     }
 
@@ -156,6 +153,7 @@ export const Profile: React.FC<ProfileProps> = ({
       }));
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleCancel = () => {
@@ -188,43 +186,25 @@ export const Profile: React.FC<ProfileProps> = ({
 
     setIsSaving(true);
     try {
-      const payload: Record<string, unknown> = {
+      if (!token) return;
+      const result = await apiUpdateProfile(token, username || cleanUsername, {
+        ...profileData,
         username: cleanUsername,
         email: cleanEmail,
         profile: {
           ...profileData.profile,
           bio: cleanBio,
-          height: profileData.profile.height || null,
-          weight: profileData.profile.weight || null,
-          body_fat: profileData.profile.body_fat || null,
-          chest: profileData.profile.chest || null,
-          waist: profileData.profile.waist || null,
-          biceps: profileData.profile.biceps || null,
-          thighs: profileData.profile.thighs || null,
-          calves: profileData.profile.calves || null,
         },
-      };
-      if (profileData.password) {
-        payload.password = profileData.password;
-      }
-
-      const res = await fetch('/api/profile/', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
       });
 
-      if (res.status === 401 || res.status === 403) {
+      if (result.unauthorized) {
         onUnauthorized?.();
         return;
       }
 
-      if (res.ok) {
+      if (result.ok) {
         setMessage({ text: 'Profile metrics updated successfully.', type: 'success' });
-        const updated: ProfileFields = {
+        const updated: ProfilePayload = {
           ...profileData,
           username: cleanUsername,
           email: cleanEmail,
@@ -237,12 +217,12 @@ export const Profile: React.FC<ProfileProps> = ({
         setProfileData(updated);
         setOriginalData(updated);
         setIsEditing(false);
+        onAuthUpdated?.(result.newToken, result.updatedUsername || cleanUsername);
       } else {
-        const errData = await res.json().catch(() => ({}));
-        setMessage({ text: formatApiError(errData, 'Failed to update profile details.'), type: 'error' });
+        setMessage({ text: result.error || 'Failed to update profile details.', type: 'error' });
       }
     } catch {
-      setMessage({ text: 'Error connecting to server.', type: 'error' });
+      setMessage({ text: 'Error saving profile settings.', type: 'error' });
     } finally {
       setIsSaving(false);
     }
@@ -344,7 +324,7 @@ export const Profile: React.FC<ProfileProps> = ({
             Upload Cover
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
               className="hidden"
               onChange={e => handleImageUpload(e, 'bg')}
             />
@@ -368,7 +348,7 @@ export const Profile: React.FC<ProfileProps> = ({
               <span className="font-mono text-[9px] uppercase font-bold">Upload</span>
               <input
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
                 className="hidden"
                 onChange={e => handleImageUpload(e, 'avatar')}
               />
@@ -649,7 +629,7 @@ export const Profile: React.FC<ProfileProps> = ({
                     </span>
                   )}
                 </div>
-                {waistToHeight !== null ? (
+                { waistToHeight !== null ? (
                   <p className="font-oswald text-3xl font-bold text-[#1a1a1a] dark:text-white mt-1">
                     {waistToHeight} <span className="font-mono text-xs font-normal text-[#1a1a1a]/50 dark:text-white/50">ratio</span>
                   </p>
@@ -659,8 +639,33 @@ export const Profile: React.FC<ProfileProps> = ({
               </div>
             </div>
           </div>
+
+          <div className="bg-white dark:bg-[#151518] border-4 border-[#1a1a1a] shadow-[8px_8px_0_#1a1a1a] p-6">
+            <h3 className="font-oswald text-xl font-bold uppercase mb-3 tracking-tight flex items-center gap-2 text-[#1a1a1a] dark:text-white">
+              <Server className="w-5 h-5 text-[#ff4d00]" />
+              Sync &amp; Storage
+            </h3>
+            <p className="font-mono text-xs text-[#1a1a1a]/65 dark:text-white/65 leading-relaxed mb-4">
+              {isLocalToken(token) || serverConfig.mode === 'offline'
+                ? 'Active session is stored locally on this device (offline-ready).'
+                : `Connected to ${serverConfig.serverUrl || 'FlexPulse Server'} with offline workout backup.`}
+            </p>
+            <button
+              type="button"
+              onClick={() => setServerModalOpen(true)}
+              className="w-full py-2.5 border-2 border-[#1a1a1a] dark:border-zinc-700 bg-[#f8f7f4] dark:bg-[#202024] hover:bg-[#ff4d00] hover:text-white font-mono text-xs font-bold uppercase transition cursor-pointer"
+            >
+              Configure Server Sync
+            </button>
+          </div>
         </div>
       </div>
+
+      <ServerConfigModal
+        isOpen={serverModalOpen}
+        onClose={() => setServerModalOpen(false)}
+        onSaved={cfg => setServerConfig(cfg)}
+      />
     </div>
   );
 };

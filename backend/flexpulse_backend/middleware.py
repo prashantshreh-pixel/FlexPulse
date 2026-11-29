@@ -21,6 +21,9 @@ class SecurityHeadersMiddleware:
         response['Cross-Origin-Opener-Policy'] = 'same-origin'
         response['X-Permitted-Cross-Domain-Policies'] = 'none'
 
+        if request.path.startswith('/images/') or request.path == '/favicon.svg':
+            response['Cross-Origin-Resource-Policy'] = 'cross-origin'
+
         if 'Content-Security-Policy' not in response:
             is_admin = request.path.startswith(self.admin_prefix)
             script_src = "'self' 'unsafe-inline'" if is_admin else "'self'"
@@ -29,7 +32,7 @@ class SecurityHeadersMiddleware:
                 f"script-src {script_src}; "
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com data:; "
-                "img-src 'self' data: https:; "
+                "img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; "
                 "connect-src 'self'; "
                 "object-src 'none'; "
                 "base-uri 'self'; "

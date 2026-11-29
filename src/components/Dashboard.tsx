@@ -129,7 +129,7 @@ Keep isolation work after heavy compounds so grip and stabilizer fatigue never c
 const TipPanel: React.FC<{ tip: typeof QUICK_TIPS[0]; onClose: () => void }> = ({ tip, onClose }) => (
   <div className="fixed inset-0 z-50 flex justify-end">
     <div className="absolute inset-0 bg-black/25 backdrop-blur-md" onClick={onClose} />
-    <div className="relative w-full max-w-md bg-white border-l-2 border-[#1a1a1a] h-full overflow-y-auto shadow-[-8px_0_0_#1a1a1a] flex flex-col">
+    <div className="relative w-full max-w-md bg-white border-l-2 border-[#1a1a1a] h-full overflow-y-auto safe-top safe-bottom shadow-[-8px_0_0_#1a1a1a] flex flex-col">
       <div className="p-6 border-b-2 border-[#1a1a1a] sticky top-0 bg-white z-10">
         <div className="flex justify-between items-start">
           <span

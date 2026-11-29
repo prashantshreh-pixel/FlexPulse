@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
-import { Dumbbell } from 'lucide-react';
-import { formatApiError, isValidUsername, sanitizeInput, sanitizeText } from '../utils/security';
+import { Dumbbell, Server, WifiOff } from 'lucide-react';
+import { isValidUsername, sanitizeInput, sanitizeText } from '../utils/security';
+import {
+  ServerConfig,
+  apiLogin,
+  apiRegister,
+  getServerConfig,
+  isNativeApp,
+} from '../utils/api';
+import { ServerConfigModal } from './ServerConfigModal';
 
 interface AuthScreenProps {
   onAuthSuccess: (token: string, username: string) => void;
@@ -9,6 +17,8 @@ interface AuthScreenProps {
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLegal }) => {
   const [isFlipped, setIsFlipped] = useState(false);
+  const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [serverConfig, setServerConfig] = useState<ServerConfig>(() => getServerConfig());
 
   // Login State
   const [loginUsername, setLoginUsername] = useState('');
@@ -23,7 +33,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
   const [regSuccess, setRegSuccess] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
-  const API_BASE = '/api/auth';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,19 +47,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/login/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUsername, password: loginPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.access) {
-        onAuthSuccess(data.access, cleanUsername);
+      const result = await apiLogin(cleanUsername, loginPassword);
+      if (result.ok && result.token) {
+        onAuthSuccess(result.token, result.username || cleanUsername);
       } else {
-        setLoginError(formatApiError(data, 'Invalid username or password.'));
+        setLoginError(result.error || 'Invalid username or password.');
       }
     } catch {
-      setLoginError('Failed to connect to server.');
+      setLoginError('Failed to sign in.');
     } finally {
       setIsLoading(false);
     }
@@ -75,33 +79,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
 
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/register/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: cleanUsername,
-          email: cleanEmail,
-          password: regPassword,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
+      const result = await apiRegister(cleanUsername, cleanEmail, regPassword);
+      if (result.ok) {
         setLoginUsername(cleanUsername);
         setLoginPassword('');
         setRegSuccess('Account created. Sign in with your new credentials.');
         setIsFlipped(false);
       } else {
-        setRegError(formatApiError(data, 'Unable to create account. Check your details.'));
+        setRegError(result.error || 'Unable to create account. Check your details.');
       }
     } catch {
-      setRegError('Failed to connect to server.');
+      setRegError('Failed to create account.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const isStandaloneOffline =
+    serverConfig.mode === 'offline' ||
+    (serverConfig.mode === 'auto' && isNativeApp() && !serverConfig.serverUrl);
+
   return (
-    <div className="min-h-screen bg-[#f8f7f4] dark:bg-[#151518] text-[#1a1a1a] dark:text-white flex flex-col items-center justify-center p-6 font-oswald select-none">
+    <div className="min-h-screen bg-[#f8f7f4] dark:bg-[#151518] text-[#1a1a1a] dark:text-white flex flex-col items-center justify-center p-6 safe-top safe-bottom font-oswald select-none">
       {isLoading && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/70">
           <div className="flex flex-col items-center gap-6 text-center max-w-sm p-8 bg-[#f8f7f4] dark:bg-[#151518] border-4 border-[#1a1a1a] dark:border-zinc-800 shadow-[8px_8px_0_#1a1a1a] dark:shadow-[8px_8px_0_#000]">
@@ -305,26 +304,55 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
         </div>
       </div>
 
-      {/* Legal Footer Links */}
-      {onOpenLegal && (
-        <div className="mt-8 flex items-center gap-4 font-mono text-[0.65rem] uppercase text-[#1a1a1a]/60 dark:text-white/60">
-          <button
-            type="button"
-            onClick={() => onOpenLegal('terms')}
-            className="hover:text-[#ff4d00] hover:underline cursor-pointer"
-          >
-            Terms &amp; Conditions
-          </button>
-          <span>|</span>
-          <button
-            type="button"
-            onClick={() => onOpenLegal('privacy')}
-            className="hover:text-[#ff4d00] hover:underline cursor-pointer"
-          >
-            Privacy Policy
-          </button>
-        </div>
-      )}
+      {/* Server / Offline Sync Mode Button */}
+      <div className="mt-6 flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setServerModalOpen(true)}
+          className="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#111113] border-2 border-[#1a1a1a] dark:border-zinc-700 shadow-[2px_2px_0_#1a1a1a] font-mono text-[0.62rem] uppercase font-bold text-[#1a1a1a] dark:text-white hover:border-[#ff4d00] cursor-pointer"
+        >
+          {isStandaloneOffline ? (
+            <>
+              <WifiOff className="w-3.5 h-3.5 text-[#ff4d00]" />
+              <span>Mode: On-Device Offline (Tap to Sync Server)</span>
+            </>
+          ) : (
+            <>
+              <Server className="w-3.5 h-3.5 text-[#059669]" />
+              <span>
+                Server: {serverConfig.serverUrl || 'Default API'} (Configure)
+              </span>
+            </>
+          )}
+        </button>
+
+        {/* Legal Footer Links */}
+        {onOpenLegal && (
+          <div className="flex items-center gap-4 font-mono text-[0.65rem] uppercase text-[#1a1a1a]/60 dark:text-white/60">
+            <button
+              type="button"
+              onClick={() => onOpenLegal('terms')}
+              className="hover:text-[#ff4d00] hover:underline cursor-pointer"
+            >
+              Terms &amp; Conditions
+            </button>
+            <span>|</span>
+            <button
+              type="button"
+              onClick={() => onOpenLegal('privacy')}
+              className="hover:text-[#ff4d00] hover:underline cursor-pointer"
+            >
+              Privacy Policy
+            </button>
+          </div>
+        )}
+      </div>
+
+      <ServerConfigModal
+        isOpen={serverModalOpen}
+        onClose={() => setServerModalOpen(false)}
+        onSaved={cfg => setServerConfig(cfg)}
+      />
     </div>
   );
 };

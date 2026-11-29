@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer orange Neo-Brutalist frame inside 66dp safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF4D00"
+        android:strokeWidth="3.2"
+        android:pathData="M24,24h60v60h-60z" />
+    <!-- Left outer orange plate -->
+    <path
+        android:fillColor="#FF4D00"
+        android:pathData="M30,42h8v24h-8z" />
+    <!-- Left inner cream 45lb plate -->
+    <path
+        android:fillColor="#F8F7F4"
+        android:pathData="M40,36h7v36h-7z" />
+    <!-- Center barbell shaft -->
+    <path
+        android:fillColor="#F8F7F4"
+        android:pathData="M47,51h14v6h-14z" />
+    <!-- Right inner cream 45lb plate -->
+    <path
+        android:fillColor="#F8F7F4"
+        android:pathData="M61,36h7v36h-7z" />
+    <!-- Right outer orange plate -->
+    <path
+        android:fillColor="#FF4D00"
+        android:pathData="M70,42h8v24h-8z" />
+</vector>

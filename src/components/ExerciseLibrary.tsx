@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Exercise, MuscleGroup, WeightUnit } from '../types';
 import { ExerciseDetailModal } from './ExerciseDetailModal';
-import { Info } from 'lucide-react';
+import { Info, Dumbbell } from 'lucide-react';
 import { sanitizeInput } from '../utils/security';
+import { getExerciseImageUrl } from '../utils/exerciseImages';
 
 interface ExerciseLibraryProps {
   exercises: Exercise[];
@@ -17,6 +18,34 @@ const MUSCLE_COLORS: Record<MuscleGroup, string> = {
   Shoulders: '#f59e0b',
   Arms:      '#f97316',
   Core:      '#0d9488',
+};
+
+const ExerciseCardThumbnail: React.FC<{ exerciseName: string; accentColor: string }> = ({
+  exerciseName,
+  accentColor,
+}) => {
+  const [failed, setFailed] = useState(false);
+  const imageUrl = getExerciseImageUrl(exerciseName);
+
+  return (
+    <div
+      className="w-full h-36 border-b-2 border-[#1a1a1a] flex items-center justify-center overflow-hidden p-2"
+      style={{ backgroundColor: '#ffffff' }}
+    >
+      {!failed ? (
+        <img
+          src={imageUrl}
+          alt={exerciseName}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Dumbbell className="w-10 h-10 opacity-30" style={{ color: accentColor }} />
+      )}
+    </div>
+  );
 };
 
 export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({ exercises, onAddExercise }) => {
@@ -117,12 +146,14 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({ exercises, onA
               {exList.map(ex => (
                 <div
                   key={ex.id}
-                  className="group border-2 border-[#1a1a1a] bg-white hover:shadow-[4px_4px_0_#1a1a1a] transition-all cursor-pointer"
+                  className="group border-2 border-[#1a1a1a] bg-white hover:shadow-[4px_4px_0_#1a1a1a] transition-all cursor-pointer flex flex-col"
                   onClick={() => setDetailExercise(ex)}
                 >
-                  <div className="h-1" style={{ backgroundColor: color }} />
+                  <div className="h-1 shrink-0" style={{ backgroundColor: color }} />
 
-                  <div className="p-4 space-y-3">
+                  <ExerciseCardThumbnail exerciseName={ex.name} accentColor={color} />
+
+                  <div className="p-4 space-y-3 flex-1 flex flex-col">
                     <div>
                       <h4 className="font-oswald uppercase text-base font-semibold text-[#1a1a1a] group-hover:text-[#ff4d00] transition leading-tight">
                         {ex.name}
@@ -139,7 +170,7 @@ export const ExerciseLibrary: React.FC<ExerciseLibraryProps> = ({ exercises, onA
                       </div>
                     </div>
 
-                    <p className="font-mono text-[0.6rem] text-[#1a1a1a]/60 leading-relaxed line-clamp-2">
+                    <p className="font-mono text-[0.6rem] text-[#1a1a1a]/60 leading-relaxed line-clamp-2 flex-1">
                       {ex.instructions}
                     </p>
 

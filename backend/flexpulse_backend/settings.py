@@ -49,8 +49,14 @@ USE_HTTPS = _get_bool_env('DJANGO_USE_HTTPS', False)
 
 ALLOWED_HOSTS = _get_csv_env(
     'DJANGO_ALLOWED_HOSTS',
-    'flexpulse.app,www.flexpulse.app,localhost,127.0.0.1',
+    'flexpulse.app,www.flexpulse.app,.onrender.com,localhost,127.0.0.1',
 )
+for _default_host in ('.onrender.com', 'localhost', '127.0.0.1'):
+    if _default_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_default_host)
+_render_host = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
 
 INSTALLED_APPS = [
     'jazzmin',
@@ -84,7 +90,10 @@ ROOT_URLCONF = 'flexpulse_backend.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [os.path.join(BASE_DIR, '../dist')],
+        'DIRS': [
+            os.path.join(BASE_DIR, '../dist'),
+            os.path.join(BASE_DIR, '..'),
+        ],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -154,12 +163,18 @@ CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = _get_csv_env(
     'CORS_ALLOWED_ORIGINS',
-    'https://flexpulse.app,https://www.flexpulse.app,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000',
+    'https://flexpulse.app,https://www.flexpulse.app,https://flexpulse-gu9q.onrender.com,https://localhost,http://localhost,capacitor://localhost,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000',
 )
 CSRF_TRUSTED_ORIGINS = _get_csv_env(
     'CSRF_TRUSTED_ORIGINS',
-    'https://flexpulse.app,https://www.flexpulse.app,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000',
+    'https://flexpulse.app,https://www.flexpulse.app,https://flexpulse-gu9q.onrender.com,https://localhost,http://localhost,capacitor://localhost,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000',
 )
+if _render_host:
+    _render_origin = f'https://{_render_host}'
+    if _render_origin not in CORS_ALLOWED_ORIGINS:
+        CORS_ALLOWED_ORIGINS.append(_render_origin)
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
 
 # Browser & Cookie Hardening
 SESSION_COOKIE_HTTPONLY = True
@@ -169,7 +184,7 @@ CSRF_COOKIE_SAMESITE = 'Lax'
 X_FRAME_OPTIONS = 'DENY'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
-DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
 
 if USE_HTTPS:
     SECURE_SSL_REDIRECT = True
