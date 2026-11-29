@@ -9,9 +9,10 @@ from .models import Exercise, Routine, RoutineExercise, WorkoutLog, SetLog, User
 
 USERNAME_PATTERN = re.compile(r'^[a-zA-Z0-9_.-]{3,30}$')
 BASE64_IMAGE_PATTERN = re.compile(
-    r'^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$'
+    r'^data:image/(png|jpeg|jpg|webp|gif|avif|bmp);base64,[A-Za-z0-9+/=\s]+$',
+    re.IGNORECASE,
 )
-MAX_IMAGE_STRING_LENGTH = 2_800_000
+MAX_IMAGE_STRING_LENGTH = 15_000_000
 
 
 def _sanitize_text(value: str, max_length: int | None = None) -> str:
@@ -38,15 +39,15 @@ def _validate_image_value(value: str | None) -> str:
         return ''
     trimmed = str(value).strip()
     if len(trimmed) > MAX_IMAGE_STRING_LENGTH:
-        raise serializers.ValidationError('Image payload exceeds the 2MB limit.')
+        raise serializers.ValidationError('Image payload exceeds the 10MB limit.')
     if trimmed.startswith('data:'):
         if not BASE64_IMAGE_PATTERN.match(trimmed):
             raise serializers.ValidationError(
-                'Only PNG, JPEG, WEBP, and GIF base64 images are permitted.'
+                'Only PNG, JPEG, WEBP, GIF, AVIF, and BMP base64 images are permitted.'
             )
         return trimmed
     if trimmed.startswith('https://') or trimmed.startswith('/images/'):
-        if len(trimmed) > 500:
+        if len(trimmed) > 1000:
             raise serializers.ValidationError('Image URL is too long.')
         return trimmed
     raise serializers.ValidationError('Invalid image URL or data format.')

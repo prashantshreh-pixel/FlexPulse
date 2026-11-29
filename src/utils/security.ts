@@ -1,7 +1,7 @@
 const USERNAME_REGEX = /^[a-zA-Z0-9_.-]{3,30}$/;
-const BASE64_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
-export const MAX_IMAGE_FILE_BYTES = 2 * 1024 * 1024;
-export const MAX_IMAGE_DATA_URI_LENGTH = 2_800_000;
+const BASE64_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif|avif|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
+export const MAX_IMAGE_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_DATA_URI_LENGTH = 15_000_000;
 
 export function sanitizeInput(input: string, maxLength?: number): string {
   if (!input) return '';
@@ -30,8 +30,14 @@ export function isValidImageSrc(src: string): boolean {
   if (trimmed.startsWith('data:')) {
     return BASE64_IMAGE_REGEX.test(trimmed);
   }
-  if (trimmed.startsWith('https://') || trimmed.startsWith('/images/')) {
-    return trimmed.length <= 500;
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/images/') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('http://localhost:') ||
+    trimmed.startsWith('http://127.0.0.1:')
+  ) {
+    return trimmed.length <= 1000;
   }
   return false;
 }

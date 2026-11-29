@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Exercise } from '../types';
+import { getExerciseImageUrl } from '../utils/exerciseImages';
 import {
   X,
   Plus,
@@ -32,6 +33,10 @@ const AnimationBox: React.FC<{ muscleGroup: string; category: string; exerciseNa
 }) => {
   const [imageError, setImageError] = useState(false);
 
+  useEffect(() => {
+    setImageError(false);
+  }, [exerciseName]);
+
   const config: Record<string, { animation: string; color: string; bg: string; label: string; Icon: React.ElementType }> = {
     Chest:     { animation: 'ex-push 1.8s ease-in-out infinite',   color: '#ef4444', bg: '#fef2f2', label: 'HORIZONTAL PUSH', Icon: Dumbbell },
     Back:      { animation: 'ex-pull 1.8s ease-in-out infinite',   color: '#3b82f6', bg: '#eff6ff', label: 'HORIZONTAL PULL', Icon: Activity },
@@ -45,18 +50,19 @@ const AnimationBox: React.FC<{ muscleGroup: string; category: string; exerciseNa
   const FallbackIcon = c.Icon;
 
   if (!imageError) {
-    const getSanitizedName = (name: string) => {
-      if (name === 'Pec Deck / Chest Fly Machine') return 'Pec Deck,Chest Fly Machine';
-      if (name === 'Pull-Up / Chin-Up') return 'Pull-Up - Chin-Up';
-      return name;
-    };
-    const imageUrl = `/images/exercises/${getSanitizedName(exerciseName)}.jpg`;
+    const imageUrl = getExerciseImageUrl(exerciseName);
     return (
-      <div className="relative flex items-center justify-center rounded-none border-2 border-[#1a1a1a] overflow-hidden bg-white dark:bg-[#111113] p-2" style={{ height: '200px' }}>
+      <div
+        className="relative flex items-center justify-center rounded-none border-2 border-[#1a1a1a] overflow-hidden p-2"
+        style={{ backgroundColor: '#ffffff', height: '220px' }}
+      >
         <img
+          key={imageUrl}
           src={imageUrl}
           alt={exerciseName}
-          className="w-full h-full object-contain dark:invert dark:mix-blend-lighten"
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-contain"
           onError={() => setImageError(true)}
         />
       </div>
@@ -158,7 +164,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="absolute inset-0 bg-black/25 backdrop-blur-md" onClick={onClose} />
 
-      <div className="relative w-full max-w-lg bg-[#f8f7f4] border-l-2 border-[#1a1a1a] h-full overflow-y-auto shadow-[-8px_0_0_#1a1a1a] flex flex-col slide-in-right">
+      <div className="relative w-full max-w-lg bg-[#f8f7f4] border-l-2 border-[#1a1a1a] h-full overflow-y-auto safe-top safe-bottom shadow-[-8px_0_0_#1a1a1a] flex flex-col slide-in-right">
         <div className="flex items-start justify-between gap-4 p-6 border-b-2 border-[#1a1a1a] bg-white">
           <div>
             <div className="flex gap-2 flex-wrap mb-2">

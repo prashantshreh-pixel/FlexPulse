@@ -17,6 +17,7 @@ FlexPulse is a full-stack strength and workout tracking web application built wi
 ## Tech Stack
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, Lucide React
+- **Android Mobile App:** Capacitor 8 (`app.flexpulse.workouttracker`), Android SDK 36, hybrid offline + server sync engine
 - **Backend:** Django 6, Django REST Framework, SimpleJWT, Django CORS Headers
 - **Database:** SQLite with WAL mode and foreign key constraints enabled
 
@@ -67,6 +68,21 @@ npm run build
 ```
 
 This generates an optimized production bundle (without source maps) in `dist/`, which Django serves directly.
+
+### Android App Build & APK
+
+FlexPulse includes a native Android project in `android/` powered by Capacitor. It runs standalone offline on any Android device (with all 49 exercises, exercise images, and 6 multi-day programs bundled inside the APK) and can optionally sync with a live Django backend (`https://flexpulse.app`, Render, or `http://10.0.2.2:8000` on an emulator).
+
+```bash
+# Sync latest web build into the Android project
+npm run android:sync
+
+# Build installable debug APK via Gradle
+cd android
+.\gradlew.bat assembleDebug
+```
+
+The installable APK is output to `android/app/build/outputs/apk/debug/app-debug.apk` (and copied to `FlexPulse-Android.apk` in the project root). You can also open the project in Android Studio with `npm run android:open`.
 
 ## CI/CD Pipeline & Deployment
 

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   ViewTab,
   WorkoutSession,
@@ -12,6 +14,7 @@ import {
   toStorageLbs,
 } from './types';
 import { INITIAL_PRS, INITIAL_WORKOUT } from './data/initialData';
+import { apiBootstrapData, apiSaveWorkout, isNativeApp } from './utils/api';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { PrModal } from './components/PrModal';
@@ -105,6 +108,16 @@ export default function App() {
 
   const [prs, setPrs] = useState<PersonalRecord[]>(INITIAL_PRS);
   const [timerTriggerKey, setTimerTriggerKey] = useState<number>(0);
+  const [restTimerDuration, setRestTimerDuration] = useState<number>(() => {
+    const saved = parseInt(localStorage.getItem('flexpulse_rest_timer_seconds') || '', 10);
+    return Number.isFinite(saved) && saved >= 10 && saved <= 3600 ? saved : 120;
+  });
+
+  const handleUpdateRestTimer = useCallback((seconds: number) => {
+    const clamped = Math.min(Math.max(Math.round(seconds), 10), 3600);
+    setRestTimerDuration(clamped);
+    localStorage.setItem('flexpulse_rest_timer_seconds', String(clamped));
+  }, []);
 
   // PR modal
   const [prModalOpen, setPrModalOpen] = useState(false);
@@ -179,7 +192,7 @@ export default function App() {
     setSession({ ...INITIAL_WORKOUT, id: `session-${Date.now()}` });
   }, [username]);
 
-  // Apply dark mode theme
+  // Apply dark mode theme and native Android status bar colors
   useEffect(() => {
     if (darkMode) {
       document.documentElement.classList.add('dark');
@@ -187,7 +200,41 @@ export default function App() {
       document.documentElement.classList.remove('dark');
     }
     localStorage.setItem('flexpulse_dark_mode', String(darkMode));
+
+    if (isNativeApp()) {
+      StatusBar.setStyle({ style: darkMode ? Style.Dark : Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: darkMode ? '#121212' : '#f8f7f4' }).catch(() => {});
+    }
   }, [darkMode]);
+
+  // Handle Android hardware back button navigation cleanly
+  useEffect(() => {
+    if (!isNativeApp()) return;
+
+    const listenerPromise = CapacitorApp.addListener('backButton', () => {
+      if (isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+        return;
+      }
+      if (prModalOpen) {
+        setPrModalOpen(false);
+        return;
+      }
+      if (!token && publicLegalPage) {
+        setPublicLegalPage(null);
+        return;
+      }
+      if (token && activeTab !== 'live_workout') {
+        setActiveTab('live_workout');
+        return;
+      }
+      CapacitorApp.exitApp();
+    });
+
+    return () => {
+      listenerPromise.then(handle => handle.remove()).catch(() => {});
+    };
+  }, [isMobileMenuOpen, prModalOpen, token, publicLegalPage, activeTab]);
 
   // Fetch authenticated user profile, exercises, routines, PRs, and workouts
   useEffect(() => {
@@ -201,147 +248,26 @@ export default function App() {
     async function fetchData() {
       setIsLoadingData(true);
       try {
-        const headers: Record<string, string> = {
-          Authorization: `Bearer ${token}`,
-        };
+        const currentUser = localStorage.getItem('flexpulse_username') || 'Athlete';
+        const result = await apiBootstrapData(token as string, currentUser);
+        if (cancelled) return;
 
-        const [profileRes, exRes, rtRes, prRes, workoutsRes] = await Promise.all([
-          fetch('/api/profile/', { headers }),
-          fetch('/api/exercises/', { headers }),
-          fetch('/api/routines/', { headers }),
-          fetch('/api/prs/', { headers }),
-          fetch('/api/workouts/', { headers }),
-        ]);
-
-        if (
-          profileRes.status === 401 ||
-          profileRes.status === 403 ||
-          exRes.status === 401 ||
-          rtRes.status === 401
-        ) {
-          if (!cancelled) handleLogout();
+        if (result.unauthorized) {
+          handleLogout();
           return;
         }
 
-        if (!exRes.ok || !rtRes.ok) throw new Error('API response not ok');
-
-        const profileData = profileRes.ok ? await profileRes.json() : null;
-        const exData = await exRes.json();
-        const rtData = await rtRes.json();
-        const prData = prRes.ok ? await prRes.json() : [];
-        const workoutsData = workoutsRes.ok ? await workoutsRes.json() : [];
-
-        if (cancelled) return;
-
-        if (profileData) {
-          setIsAdmin(Boolean(profileData.is_staff));
-          if (profileData.username) {
-            setUsername(profileData.username);
-            localStorage.setItem('flexpulse_username', profileData.username);
-          }
+        setIsAdmin(result.isAdmin);
+        if (result.username) {
+          setUsername(result.username);
+          localStorage.setItem('flexpulse_username', result.username);
         }
-
-        const mappedPrs: PersonalRecord[] = Array.isArray(prData)
-          ? prData.map((pr: Record<string, unknown>) => {
-              const w = parseFloat(String(pr.weight_lbs || 0));
-              const reps = Number(pr.reps || 1);
-              return {
-                id: `pr-${pr.id}`,
-                exerciseName: String(pr.exercise_name || ''),
-                muscleGroup: (pr.muscle_group as PersonalRecord['muscleGroup']) || 'Chest',
-                weightLbs: w,
-                reps,
-                estimated1RM: Math.round(w * (1 + reps / 30)),
-                achievedAt: String(pr.logged_at || new Date().toISOString()),
-              };
-            })
-          : [];
-        setPrs(mappedPrs);
-
-        const mappedWorkouts: CompletedWorkout[] = Array.isArray(workoutsData)
-          ? workoutsData.map((w: Record<string, unknown>) => ({
-              id: `wk-${w.id}`,
-              title: String(w.title || 'Workout'),
-              startedAt: String(w.started_at || ''),
-              completedAt: w.completed_at ? String(w.completed_at) : undefined,
-              durationSeconds: Number(w.duration_seconds || 0),
-              totalVolumeLbs: parseFloat(String(w.total_volume_lbs || 0)),
-              status: String(w.status || 'COMPLETED'),
-              setsCount: Array.isArray(w.sets) ? w.sets.length : 0,
-            }))
-          : [];
-        setWorkoutHistory(mappedWorkouts);
-
-        const mappedExercises: Exercise[] = Array.isArray(exData)
-          ? exData.map((e: Record<string, unknown>) => ({
-              id: `ex-${e.id}`,
-              name: String(e.name || ''),
-              muscleGroup: e.muscle_group as Exercise['muscleGroup'],
-              equipment: e.equipment as Exercise['equipment'],
-              category: e.category as Exercise['category'],
-              instructions: String(e.instructions || ''),
-              isCustom: Boolean(e.is_custom),
-            }))
-          : [];
-
-        const mappedPrograms: WorkoutProgram[] = Array.isArray(rtData)
-          ? rtData.map((r: Record<string, unknown>) => {
-              const name = String(r.name || '');
-              let chunkSize = 6;
-              if (name.includes('Stronglifts')) chunkSize = 3;
-              else if (name.includes('3')) chunkSize = 5;
-
-              const rawExercises = Array.isArray(r.exercises) ? r.exercises : [];
-              const days: WorkoutDay[] = [];
-              for (let i = 0; i < rawExercises.length; i += chunkSize) {
-                const chunk = rawExercises.slice(i, i + chunkSize);
-                days.push({
-                  id: `day-${r.id}-${i / chunkSize + 1}`,
-                  label: `Day ${i / chunkSize + 1}`,
-                  name: `Workout ${i / chunkSize + 1}`,
-                  musclesFocus: [],
-                  exercises: chunk.map((re: Record<string, unknown>) => {
-                    const exObj = (re.exercise || {}) as Record<string, unknown>;
-                    return {
-                      exerciseId: `ex-${exObj.id}`,
-                      sets: Number(re.target_sets || 3),
-                      reps: String(re.target_reps || '10'),
-                      restSeconds: 90,
-                      notes: String(re.notes || ''),
-                    };
-                  }),
-                });
-              }
-
-              return {
-                id: `prog-${r.id}`,
-                name,
-                shortName: name.substring(0, 4).toUpperCase(),
-                split: 'Custom',
-                description: String(r.description || ''),
-                frequency: 'Varies',
-                difficulty: 'Intermediate',
-                goal: 'General Fitness',
-                days,
-              };
-            })
-          : [];
-
-        setExercises(mappedExercises);
-        localStorage.setItem('flexpulse_cached_exercises', JSON.stringify(mappedExercises));
-
-        let customPrograms: WorkoutProgram[] = [];
-        try {
-          const savedCustom = localStorage.getItem('flexpulse_custom_programs');
-          customPrograms = savedCustom ? JSON.parse(savedCustom) : [];
-        } catch {
-          customPrograms = [];
-        }
-        const mergedPrograms = [...mappedPrograms, ...customPrograms];
-        setPrograms(mergedPrograms);
-        localStorage.setItem('flexpulse_cached_programs', JSON.stringify(mergedPrograms));
+        setPrs(result.prs);
+        setWorkoutHistory(result.workouts);
+        setExercises(result.exercises);
+        setPrograms(result.programs);
       } catch (err) {
-        console.error('Failed to fetch data from Django API:', err);
+        console.error('Failed to bootstrap FlexPulse data:', err);
       } finally {
         if (!cancelled) setIsLoadingData(false);
       }
@@ -504,59 +430,22 @@ export default function App() {
   };
 
   const handleFinishWorkout = async () => {
-    const completedAt = new Date().toISOString();
-    const setsPayload = session.exerciseGroups.flatMap(group =>
-      group.sets.map(setLog => ({
-        exercise_id: parseInt(group.exerciseId.replace('ex-', ''), 10),
-        set_number: setLog.setNumber,
-        weight_lbs: setLog.weightLbs,
-        reps: setLog.reps,
-        rpe: setLog.rpe,
-      }))
-    );
-
-    const payload = {
-      title: session.title,
-      started_at: session.startedAt,
-      completed_at: completedAt,
-      duration_seconds: session.durationSeconds,
-      status: 'COMPLETED',
-      sets: setsPayload,
-    };
-
     if (token) {
       try {
         setIsSaving(true);
-        const res = await fetch('/api/workouts/', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(payload),
-        });
-        if (res.status === 401 || res.status === 403) {
+        const res = await apiSaveWorkout(
+          token,
+          username || 'Athlete',
+          session,
+          exercises
+        );
+        if (res.unauthorized) {
           handleLogout();
           return;
         }
-        if (res.ok) {
-          const created = await res.json();
-          setWorkoutHistory(prev => [
-            {
-              id: `wk-${created.id}`,
-              title: String(created.title || session.title),
-              startedAt: String(created.started_at || session.startedAt),
-              completedAt: created.completed_at ? String(created.completed_at) : completedAt,
-              durationSeconds: Number(created.duration_seconds || session.durationSeconds),
-              totalVolumeLbs: parseFloat(String(created.total_volume_lbs || session.totalVolumeLbs)),
-              status: String(created.status || 'COMPLETED'),
-              setsCount: setsPayload.length,
-            },
-            ...prev,
-          ]);
-        }
+        setWorkoutHistory(prev => [res.workout, ...prev]);
       } catch (err) {
-        console.error('Failed to save workout to DB:', err);
+        console.error('Failed to save workout:', err);
       } finally {
         setIsSaving(false);
       }
@@ -661,7 +550,7 @@ export default function App() {
   const activeDay = activeProgram && activeProgram.days[activeRoutineNextDayIndex] ? activeProgram.days[activeRoutineNextDayIndex] : null;
 
   return (
-    <div className="h-[100dvh] bg-[#F8F7F4] dark:bg-[#151518] text-[#111113] dark:text-white flex flex-col md:flex-row overflow-hidden font-sans">
+    <div className="h-full bg-[#F8F7F4] dark:bg-[#151518] text-[#111113] dark:text-white flex flex-col md:flex-row overflow-hidden font-sans">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -674,7 +563,7 @@ export default function App() {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Mobile Top Header */}
-        <div className="flex md:hidden items-center justify-between px-6 py-4 bg-[#f8f7f4] dark:bg-[#151518] border-b-2 border-[#1a1a1a] dark:border-zinc-800 select-none shrink-0">
+        <div className="flex md:hidden items-center justify-between px-6 py-4 safe-top bg-[#f8f7f4] dark:bg-[#151518] border-b-2 border-[#1a1a1a] dark:border-zinc-800 select-none shrink-0">
           <div className="flex items-center gap-2">
             <Dumbbell className="w-5 h-5 text-[#ff4d00]" />
             <span className="font-oswald uppercase text-xl font-bold tracking-tight text-[#1a1a1a] dark:text-white">FlexPulse</span>
@@ -689,7 +578,8 @@ export default function App() {
         </div>
 
         <Header
-          restTimerDuration={90}
+          restTimerDuration={restTimerDuration}
+          onChangeRestTimerDuration={handleUpdateRestTimer}
           timerAutoStartKey={timerTriggerKey}
           activeSessionTitle={session.title}
           weightUnit={weightUnit}
@@ -698,7 +588,7 @@ export default function App() {
           onToggleDarkMode={() => setDarkMode(!darkMode)}
         />
 
-        <main id="main-content" className="flex-1 overflow-y-auto p-6 md:p-10 dot-bg flex flex-col">
+        <main id="main-content" className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 md:p-10 safe-bottom dot-bg flex flex-col">
           <div className="flex-1">
             {activeTab === 'dashboard' && (
               <Dashboard
@@ -753,6 +643,16 @@ export default function App() {
                 onActivateRoutine={handleActivateRoutine}
                 prs={prs}
                 onUnauthorized={handleLogout}
+                onAuthUpdated={(newToken, newUsername) => {
+                  if (newToken) {
+                    setToken(newToken);
+                    localStorage.setItem('flexpulse_token', newToken);
+                  }
+                  if (newUsername) {
+                    setUsername(newUsername);
+                    localStorage.setItem('flexpulse_username', newUsername);
+                  }
+                }}
               />
             )}
             {activeTab === 'terms' && (
@@ -821,7 +721,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm">
           <div className="absolute inset-0 z-0" onClick={() => setIsMobileMenuOpen(false)} />
 
-          <div className="relative z-10 w-full bg-[#f8f7f4] dark:bg-[#151518] border-t-4 border-[#1a1a1a] dark:border-zinc-800 p-6 flex flex-col gap-4 max-h-[85vh] overflow-y-auto shadow-[0_-8px_0_#1a1a1a] dark:shadow-[0_-8px_0_#000]">
+          <div className="relative z-10 w-full bg-[#f8f7f4] dark:bg-[#151518] border-t-4 border-[#1a1a1a] dark:border-zinc-800 p-6 safe-bottom flex flex-col gap-4 max-h-[85vh] overflow-y-auto shadow-[0_-8px_0_#1a1a1a] dark:shadow-[0_-8px_0_#000]">
             <div className="font-mono text-[0.65rem] uppercase tracking-widest text-[#1a1a1a]/60 dark:text-white/60 mb-2 border-b border-[#1a1a1a]/10 dark:border-white/10 pb-2">
               Menu Navigation
             </div>

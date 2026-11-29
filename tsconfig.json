@@ -21,12 +21,15 @@
       ]
     },
     "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
   "exclude": [
     "backend",
     "legacy_django",
     "env",
-    "legacy_env"
+    "legacy_env",
+    "android",
+    "dist"
   ]
 }

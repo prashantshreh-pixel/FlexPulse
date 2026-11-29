@@ -42,6 +42,21 @@ class SecurityAndHeadersTests(TestCase):
         favicon = self.client.get('/favicon.svg', HTTP_HOST='localhost')
         self.assertEqual(favicon.status_code, status.HTTP_200_OK)
 
+        # Verify exercise JPGs (with spaces, commas, parentheses) and aura GIF load cleanly
+        for img_path in [
+            '/images/exercises/Barbell%20Bench%20Press.jpg',
+            '/images/exercises/Pec%20Deck%2CChest%20Fly%20Machine.jpg',
+            '/images/exercises/Overhead%20Barbell%20Press%20(OHP).jpg',
+            '/images/gif/aura.gif',
+        ]:
+            img_res = self.client.get(img_path, HTTP_HOST='localhost')
+            self.assertEqual(img_res.status_code, status.HTTP_200_OK, img_path)
+            self.assertEqual(img_res.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin')
+
+        # Verify Render hostname is permitted in ALLOWED_HOSTS
+        render_res = self.client.get('/', HTTP_HOST='flexpulse-gu9q.onrender.com')
+        self.assertEqual(render_res.status_code, status.HTTP_200_OK)
+
 
 class AuthenticationAndAuthorizationTests(TestCase):
     def setUp(self):

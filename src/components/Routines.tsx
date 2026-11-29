@@ -77,22 +77,40 @@ export const Routines: React.FC<RoutinesProps> = ({
     setBuildDays(updated);
   };
 
-  const handleUpdateExerciseInDay = (dayIndex: number, exIndex: number, field: 'sets' | 'reps', value: number) => {
+  const handleUpdateExerciseInDay = (dayIndex: number, exIndex: number, field: 'sets' | 'reps', rawValue: string) => {
     const updated = [...buildDays];
     const targetDay = updated[dayIndex];
     if (!targetDay || !targetDay.exercises[exIndex]) return;
 
+    const cleaned = rawValue.replace(/[^0-9]/g, '').slice(0, 3);
     if (field === 'sets') {
+      const parsed = cleaned === '' ? 0 : Math.round(clampNumber(parseInt(cleaned, 10) || 0, 0, 20));
       targetDay.exercises[exIndex] = {
         ...targetDay.exercises[exIndex],
-        sets: Math.round(clampNumber(value, 1, 20)),
+        sets: parsed,
       };
     } else {
       targetDay.exercises[exIndex] = {
         ...targetDay.exercises[exIndex],
-        reps: String(Math.round(clampNumber(value, 1, 100))),
+        reps: cleaned,
       };
     }
+    setBuildDays(updated);
+  };
+
+  const handleNormalizeExerciseInDay = (dayIndex: number, exIndex: number) => {
+    const updated = [...buildDays];
+    const targetDay = updated[dayIndex];
+    if (!targetDay || !targetDay.exercises[exIndex]) return;
+    const item = targetDay.exercises[exIndex];
+    const normalizedSets = item.sets >= 1 ? item.sets : 3;
+    const parsedReps = parseInt(String(item.reps), 10);
+    const normalizedReps = !Number.isNaN(parsedReps) && parsedReps >= 1 ? String(Math.min(parsedReps, 100)) : '10';
+    targetDay.exercises[exIndex] = {
+      ...item,
+      sets: normalizedSets,
+      reps: normalizedReps,
+    };
     setBuildDays(updated);
   };
 
@@ -342,19 +360,21 @@ export const Routines: React.FC<RoutinesProps> = ({
                                     <p className="font-mono text-[0.55rem] text-[#1a1a1a]/50 uppercase truncate">{ex?.muscleGroup}</p>
                                   </div>
                                   <input
-                                    type="number"
-                                    min={1}
-                                    max={20}
-                                    value={dex.sets}
-                                    onChange={e => handleUpdateExerciseInDay(i, j, 'sets', parseInt(e.target.value, 10) || 1)}
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="3"
+                                    value={dex.sets === 0 ? '' : String(dex.sets)}
+                                    onChange={e => handleUpdateExerciseInDay(i, j, 'sets', e.target.value)}
+                                    onBlur={() => handleNormalizeExerciseInDay(i, j)}
                                     className="w-full border border-[#1a1a1a] p-1 font-mono text-sm text-center"
                                   />
                                   <input
-                                    type="number"
-                                    min={1}
-                                    max={100}
-                                    value={parseInt(String(dex.reps), 10) || 10}
-                                    onChange={e => handleUpdateExerciseInDay(i, j, 'reps', parseInt(e.target.value, 10) || 1)}
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="10"
+                                    value={dex.reps}
+                                    onChange={e => handleUpdateExerciseInDay(i, j, 'reps', e.target.value)}
+                                    onBlur={() => handleNormalizeExerciseInDay(i, j)}
                                     className="w-full border border-[#1a1a1a] p-1 font-mono text-sm text-center"
                                   />
                                   <button
