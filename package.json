@@ -31,5 +31,8 @@
     "@capacitor/cli": "^8.6.2",
     "@types/node": "^22.14.0",
     "typescript": "~5.8.2"
+  },
+  "overrides": {
+    "tar": "^8.1.2"
   }
 }
