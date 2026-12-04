@@ -111,8 +111,22 @@ export interface PersonalRecord {
   achievedAt: string;
 }
 
-export type ViewTab = 'dashboard' | 'live_workout' | 'exercises' | 'routines' | 'profile' | 'terms' | 'privacy';
+export type ViewTab = 'dashboard' | 'live_workout' | 'exercises' | 'routines' | 'music' | 'profile' | 'terms' | 'privacy';
 export type WeightUnit = 'lbs' | 'kg';
+
+export interface MusicTrack {
+  id: string;
+  sourceId?: string;
+  title: string;
+  artist: string;
+  genre?: string;
+  duration: number;
+  artworkUrl?: string;
+  streamUrl: string;
+  fallbackStreamUrl?: string;
+  source: 'audius' | 'local';
+  isDownloaded?: boolean;
+}
 
 // Weight conversion helpers
 export const toDisplayWeight = (lbs: number, unit: WeightUnit): number =>

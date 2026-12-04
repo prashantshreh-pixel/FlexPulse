@@ -227,7 +227,7 @@ body {
   .text-\[\#1a1a1a\], .text-\[\#111113\] {
     color: var(--ink) !important;
   }
-  .text-\[\#1a1a1a\]\/90, .text-\[\#1a1a1a\]\/80, .text-\[\#1a1a1a\]\/70, .text-\[\#1a1a1a\]\/60, .text-\[\#1a1a1a\]\/50, .text-\[\#1a1a1a\]\/40, .text-\[\#1a1a1a\]\/30, .text-\[\#1a1a1a\]\/20, .text-\[\#1a1a1a\]\/10, .text-\[\#111113\]\/60 {
+  .text-\[\#1a1a1a\]\/95, .text-\[\#1a1a1a\]\/90, .text-\[\#1a1a1a\]\/85, .text-\[\#1a1a1a\]\/80, .text-\[\#1a1a1a\]\/75, .text-\[\#1a1a1a\]\/70, .text-\[\#1a1a1a\]\/65, .text-\[\#1a1a1a\]\/60, .text-\[\#1a1a1a\]\/50, .text-\[\#1a1a1a\]\/40, .text-\[\#1a1a1a\]\/30, .text-\[\#1a1a1a\]\/20, .text-\[\#1a1a1a\]\/10, .text-\[\#111113\]\/60 {
     color: var(--ink-medium) !important;
   }
   .border-\[\#1a1a1a\], .border-r-\[\#1a1a1a\], .border-l-\[\#1a1a1a\], .border-t-\[\#1a1a1a\], .border-b-\[\#1a1a1a\] {

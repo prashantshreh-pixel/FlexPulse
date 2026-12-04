@@ -613,7 +613,7 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold uppercase bg-[#1a1a1a] text-white px-2 py-0.5">
+                      <span className="font-mono text-xs font-bold uppercase bg-[#ff4d00] text-white px-2 py-0.5">
                         Set 0{group.sets.length + 1}
                       </span>
                       <span className="font-mono text-[0.62rem] uppercase text-[#1a1a1a]/60 font-bold">
@@ -642,26 +642,28 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
 
                   <div className="grid grid-cols-3 gap-2.5">
                     <div>
-                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
+                      <label className="font-mono text-[0.62rem] uppercase font-bold text-[#1a1a1a] dark:text-[#f8f7f4] text-center block mb-1 tracking-wide">
                         Weight ({weightUnit})
                       </label>
                       <input
                         type="text"
                         inputMode="decimal"
                         placeholder="0"
+                        aria-label={`Weight in ${weightUnit}`}
                         value={inputs.weight}
                         onChange={e => handleInputChange(group.exerciseId, 'weight', e.target.value)}
                         className="border-2 border-[#1a1a1a] px-2 py-2 w-full font-mono text-base font-bold text-center bg-white"
                       />
                     </div>
                     <div>
-                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
+                      <label className="font-mono text-[0.62rem] uppercase font-bold text-[#1a1a1a] dark:text-[#f8f7f4] text-center block mb-1 tracking-wide">
                         Reps
                       </label>
                       <input
                         type="text"
                         inputMode="numeric"
                         placeholder="0"
+                        aria-label="Repetitions"
                         value={inputs.reps}
                         onChange={e => handleInputChange(group.exerciseId, 'reps', e.target.value)}
                         className={`border-2 px-2 py-2 w-full font-mono text-base font-bold text-center bg-white ${
@@ -670,13 +672,14 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="font-mono text-[0.55rem] uppercase font-bold text-[#1a1a1a]/65 block mb-1">
-                        RPE
+                      <label className="font-mono text-[0.62rem] uppercase font-bold text-[#1a1a1a] dark:text-[#f8f7f4] text-center block mb-1 tracking-wide">
+                        RPE (1-10)
                       </label>
                       <input
                         type="text"
                         inputMode="numeric"
                         placeholder="8"
+                        aria-label="RPE intensity 1 to 10"
                         value={inputs.rpe}
                         onChange={e => handleInputChange(group.exerciseId, 'rpe', e.target.value)}
                         className="border-2 border-[#1a1a1a] px-2 py-2 w-full font-mono text-base font-bold text-center bg-white"
@@ -684,9 +687,13 @@ export const LiveWorkout: React.FC<LiveWorkoutProps> = ({
                     </div>
                   </div>
 
+                  <p className="font-mono text-[0.55rem] uppercase text-center text-[#1a1a1a]/60 tracking-wider">
+                    Enter Weight ({weightUnit}) x Reps x RPE to log Set 0{group.sets.length + 1}
+                  </p>
+
                   <button
                     type="submit"
-                    className="w-full py-2.5 bg-[#1a1a1a] text-[#f8f7f4] border-2 border-[#1a1a1a] shadow-[3px_3px_0_#ff4d00] active:translate-y-0.5 active:shadow-none font-oswald uppercase text-sm tracking-wider font-bold cursor-pointer hover:bg-[#ff4d00] transition"
+                    className="w-full py-2.5 bg-[#ff4d00] text-white border-2 border-[#1a1a1a] shadow-[3px_3px_0_#1a1a1a] active:translate-y-0.5 active:shadow-none font-oswald uppercase text-sm tracking-wider font-bold cursor-pointer hover:bg-[#e04400] transition"
                   >
                     Log Set 0{group.sets.length + 1}
                   </button>

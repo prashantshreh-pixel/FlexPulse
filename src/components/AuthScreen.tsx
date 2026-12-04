@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Dumbbell, Server, WifiOff } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Dumbbell, Server, WifiOff, Fingerprint } from 'lucide-react';
 import { isValidUsername, sanitizeInput, sanitizeText } from '../utils/security';
 import {
   ServerConfig,
@@ -8,10 +8,15 @@ import {
   getServerConfig,
   isNativeApp,
 } from '../utils/api';
+import {
+  BiometricAvailability,
+  authenticateWithBiometrics,
+  getBiometricStatus,
+} from '../utils/nativeBridge';
 import { ServerConfigModal } from './ServerConfigModal';
 
 interface AuthScreenProps {
-  onAuthSuccess: (token: string, username: string) => void;
+  onAuthSuccess: (token: string, username: string, enableBiometric?: boolean) => void;
   onOpenLegal?: (page: 'terms' | 'privacy') => void;
 }
 
@@ -19,6 +24,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
   const [isFlipped, setIsFlipped] = useState(false);
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverConfig, setServerConfig] = useState<ServerConfig>(() => getServerConfig());
+  const [biometricInfo, setBiometricInfo] = useState<BiometricAvailability>({
+    available: false,
+    biometricAvailable: false,
+    enabled: false,
+    hasSavedSession: false,
+    savedUsername: '',
+  });
+  const [enableBiometricOnLogin, setEnableBiometricOnLogin] = useState<boolean>(true);
+
+  useEffect(() => {
+    getBiometricStatus().then(info => setBiometricInfo(info));
+  }, []);
+
+  const handleBiometricLogin = async () => {
+    setLoginError('');
+    const result = await authenticateWithBiometrics({
+      title: 'FlexPulse Biometric Login',
+      subtitle: biometricInfo.savedUsername
+        ? `Sign in as ${biometricInfo.savedUsername}`
+        : 'Use your fingerprint or face to sign in',
+      returnSession: true,
+    });
+    if (result.authenticated && result.token) {
+      onAuthSuccess(result.token, result.username || biometricInfo.savedUsername || 'Athlete', true);
+    } else if (result.error) {
+      setLoginError(result.error);
+    }
+  };
 
   // Login State
   const [loginUsername, setLoginUsername] = useState('');
@@ -49,7 +82,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
     try {
       const result = await apiLogin(cleanUsername, loginPassword);
       if (result.ok && result.token) {
-        onAuthSuccess(result.token, result.username || cleanUsername);
+        onAuthSuccess(
+          result.token,
+          result.username || cleanUsername,
+          biometricInfo.available ? enableBiometricOnLogin : false
+        );
       } else {
         setLoginError(result.error || 'Invalid username or password.');
       }
@@ -211,12 +248,40 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onAuthSuccess, onOpenLeg
                 />
               </div>
 
-              <button
-                type="submit"
-                className="mt-auto w-full bg-[#ff4d00] text-[#f8f7f4] font-bold text-lg uppercase py-4 border-2 border-[#1a1a1a] dark:border-zinc-700 hover:bg-[#e64500] hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#1a1a1a] dark:hover:shadow-[4px_4px_0_#000] transition-all cursor-pointer"
-              >
-                Start Training
-              </button>
+              {biometricInfo.available && (
+                <label className="flex items-center gap-2 font-mono text-[0.65rem] uppercase text-[#1a1a1a]/75 dark:text-white/75 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={enableBiometricOnLogin}
+                    onChange={e => setEnableBiometricOnLogin(e.target.checked)}
+                    className="w-4 h-4 accent-[#ff4d00]"
+                  />
+                  <span>Enable Fingerprint / Face Login</span>
+                </label>
+              )}
+
+              <div className="mt-auto space-y-2.5">
+                <button
+                  type="submit"
+                  className="w-full bg-[#ff4d00] text-[#f8f7f4] font-bold text-lg uppercase py-3.5 border-2 border-[#1a1a1a] dark:border-zinc-700 hover:bg-[#e64500] hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#1a1a1a] dark:hover:shadow-[4px_4px_0_#000] transition-all cursor-pointer"
+                >
+                  Start Training
+                </button>
+
+                {biometricInfo.available && biometricInfo.hasSavedSession && (
+                  <button
+                    type="button"
+                    onClick={handleBiometricLogin}
+                    className="w-full bg-[#1a1a1a] dark:bg-[#202024] text-[#f8f7f4] font-bold text-sm uppercase py-3 border-2 border-[#1a1a1a] dark:border-[#ff4d00] flex items-center justify-center gap-2 hover:bg-[#ff4d00] transition-all cursor-pointer"
+                  >
+                    <Fingerprint className="w-5 h-5 text-[#ff4d00]" />
+                    <span>
+                      Fingerprint / Face Login
+                      {biometricInfo.savedUsername ? ` (${biometricInfo.savedUsername})` : ''}
+                    </span>
+                  </button>
+                )}
+              </div>
             </form>
 
             <div className="mt-5 text-center font-mono text-xs text-[#1a1a1a]/60 dark:text-white/60">
