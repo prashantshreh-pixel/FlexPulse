@@ -177,13 +177,13 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Progress ring */}
             <div className="relative w-7 h-7 sm:w-8 sm:h-8 shrink-0">
               <svg viewBox="0 0 36 36" className="w-full h-full -rotate-90">
-                <circle cx="18" cy="18" r="14" fill="none" stroke="#e5e5e5" strokeWidth="3" />
+                <circle cx="18" cy="18" r="14" fill="none" stroke={darkMode ? '#333333' : '#e5e5e5'} strokeWidth="3" />
                 <circle
                   cx="18"
                   cy="18"
                   r="14"
                   fill="none"
-                  stroke={secondsLeft <= 10 && isRunning ? '#ff4d00' : '#1a1a1a'}
+                  stroke={secondsLeft <= 10 && isRunning ? '#ff4d00' : darkMode ? '#f8f7f4' : '#1a1a1a'}
                   strokeWidth="3"
                   strokeDasharray={`${2 * Math.PI * 14}`}
                   strokeDashoffset={`${2 * Math.PI * 14 * (1 - progress)}`}

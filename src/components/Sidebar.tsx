@@ -1,6 +1,6 @@
 import React from 'react';
 import { ViewTab } from '../types';
-import { LayoutDashboard, Dumbbell, BookOpen, ClipboardList, User } from 'lucide-react';
+import { LayoutDashboard, Dumbbell, BookOpen, ClipboardList, Music, User } from 'lucide-react';
 
 interface SidebarProps {
   activeTab: ViewTab;
@@ -26,6 +26,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'live_workout', label: 'Today',     icon: Dumbbell, activeIndicator: true },
     { id: 'exercises',    label: 'Exercises', icon: BookOpen },
     { id: 'routines',     label: 'Routines',  icon: ClipboardList },
+    { id: 'music',        label: 'Music',     icon: Music },
     { id: 'profile',      label: 'Profile',   icon: User },
   ];
 

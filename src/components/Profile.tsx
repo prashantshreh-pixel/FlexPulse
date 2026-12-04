@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Award, Dumbbell, Upload, Save, HelpCircle, Edit3, X, Ruler, Server } from 'lucide-react';
+import { User, Award, Dumbbell, Upload, Save, HelpCircle, Edit3, X, Ruler, Server, Fingerprint } from 'lucide-react';
 import { WorkoutProgram, PersonalRecord } from '../types';
 import {
   MAX_IMAGE_FILE_BYTES,
@@ -16,6 +16,11 @@ import {
   getServerConfig,
   isLocalToken,
 } from '../utils/api';
+import {
+  getBiometricStatus,
+  saveBiometricSession,
+  setBiometricLockEnabled,
+} from '../utils/nativeBridge';
 import { ServerConfigModal } from './ServerConfigModal';
 
 interface ProfileProps {
@@ -97,6 +102,25 @@ export const Profile: React.FC<ProfileProps> = ({
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const [serverConfig, setServerConfig] = useState<ServerConfig>(() => getServerConfig());
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnabled, setBioEnabled] = useState(false);
+
+  useEffect(() => {
+    getBiometricStatus().then(info => {
+      setBioAvailable(info.available);
+      setBioEnabled(info.enabled);
+    });
+  }, []);
+
+  const handleToggleBiometric = async () => {
+    const next = !bioEnabled;
+    if (next && token) {
+      await saveBiometricSession(token, username || profileData.username || 'Athlete', true);
+    } else {
+      await setBiometricLockEnabled(false);
+    }
+    setBioEnabled(next);
+  };
 
   useEffect(() => {
     async function getProfile() {
@@ -658,6 +682,29 @@ export const Profile: React.FC<ProfileProps> = ({
               Configure Server Sync
             </button>
           </div>
+
+          {bioAvailable && (
+            <div className="bg-white dark:bg-[#151518] border-4 border-[#1a1a1a] shadow-[8px_8px_0_#1a1a1a] p-6">
+              <h3 className="font-oswald text-xl font-bold uppercase mb-3 tracking-tight flex items-center gap-2 text-[#1a1a1a] dark:text-white">
+                <Fingerprint className="w-5 h-5 text-[#ff4d00]" />
+                Biometric Lock
+              </h3>
+              <p className="font-mono text-xs text-[#1a1a1a]/65 dark:text-white/65 leading-relaxed mb-4">
+                Require Fingerprint or Face Unlock before opening FlexPulse on this phone.
+              </p>
+              <button
+                type="button"
+                onClick={handleToggleBiometric}
+                className={`w-full py-2.5 border-2 border-[#1a1a1a] font-mono text-xs font-bold uppercase transition cursor-pointer ${
+                  bioEnabled
+                    ? 'bg-[#ff4d00] text-white'
+                    : 'bg-[#f8f7f4] dark:bg-[#202024] text-[#1a1a1a] dark:text-white'
+                }`}
+              >
+                {bioEnabled ? 'Fingerprint / Face Lock: ON' : 'Fingerprint / Face Lock: OFF'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
