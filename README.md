@@ -10,6 +10,7 @@ FlexPulse is a full-stack strength and workout tracking web application built wi
 - **Live Workout Execution:** Log weights, reps, and RPE with automatic Personal Record detection (Epley 1RM estimation) and a built-in rest timer.
 - **Structured Programs & Routine Builder:** Run seeded training programs (Push Pull Legs, Arnold Split, Classic Bro Split, Stronglifts 5x5, Upper/Lower, Full Body) or build custom multi-day splits.
 - **Exercise Library:** Categorized exercises by muscle group, equipment, and movement category, complete with execution steps, form cues, and common mistakes.
+- **AI Form Coach:** Dedicated video coaching tab powered by Google Gemini where users upload a local gym clip to detect the exercise and targeted muscles, get a form score and timestamped positioning fixes, review a better way to lift, follow a heavy-weight technique guide, and chat with the AI coach about their lift.
 - **Training Command Dashboard:** Real-time session counts, 7-day volume aggregation from logged workouts, Squat/Bench/Deadlift PR tracking, and reference guides.
 - **Unit Toggle & Dark Mode:** Switch seamlessly between LBS and KG and between light and dark themes.
 - **Legal & Compliance:** Built-in Terms & Conditions (`/terms`) and Privacy Policy (`/privacy`) pages accessible before and after sign-in.
@@ -38,7 +39,7 @@ FlexPulse is a full-stack strength and workout tracking web application built wi
 
 ### Environment Setup
 
-Copy `.env.example` to `backend/.env` and set a strong `DJANGO_SECRET_KEY` along with allowed hosts and origins.
+Copy `.env.example` to `backend/.env` and set a strong `DJANGO_SECRET_KEY`, allowed hosts/origins, and `GEMINI_API_KEY` (required for the AI Form Coach tab).
 
 ### Backend Setup
 

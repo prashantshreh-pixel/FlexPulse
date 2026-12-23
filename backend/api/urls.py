@@ -9,6 +9,10 @@ from .views import (
     UserProfileView,
     ThrottledTokenObtainPairView,
     ThrottledTokenRefreshView,
+    FormAnalysisListView,
+    FormAnalysisDetailView,
+    AnalyzeWorkoutVideoView,
+    FormAnalysisChatView,
 )
 
 router = DefaultRouter()
@@ -23,4 +27,8 @@ urlpatterns = [
     path('routines/', RoutineListView.as_view(), name='routine-list'),
     path('prs/', PersonalRecordListView.as_view(), name='pr-list'),
     path('profile/', UserProfileView.as_view(), name='user-profile'),
+    path('ai/analyze-video/', AnalyzeWorkoutVideoView.as_view(), name='ai-analyze-video'),
+    path('ai/analyses/', FormAnalysisListView.as_view(), name='ai-analysis-list'),
+    path('ai/analyses/<int:pk>/', FormAnalysisDetailView.as_view(), name='ai-analysis-detail'),
+    path('ai/analyses/<int:pk>/chat/', FormAnalysisChatView.as_view(), name='ai-analysis-chat'),
 ]

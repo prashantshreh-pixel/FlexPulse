@@ -5,7 +5,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.utils.html import strip_tags
 from rest_framework import serializers
-from .models import Exercise, Routine, RoutineExercise, WorkoutLog, SetLog, UserProfile
+from .models import Exercise, Routine, RoutineExercise, WorkoutLog, SetLog, UserProfile, VideoFormAnalysis
 
 USERNAME_PATTERN = re.compile(r'^[a-zA-Z0-9_.-]{3,30}$')
 BASE64_IMAGE_PATTERN = re.compile(
@@ -268,3 +268,46 @@ class UserDetailSerializer(serializers.ModelSerializer):
                 profile.save()
 
             return instance
+
+
+class VideoFormAnalysisSerializer(serializers.ModelSerializer):
+    videoFilename = serializers.CharField(source='video_filename', read_only=True)
+    userNotes = serializers.CharField(source='user_notes', read_only=True)
+    weightUsed = serializers.CharField(source='weight_used', read_only=True)
+    exerciseName = serializers.CharField(source='exercise_name', read_only=True)
+    primaryMuscleGroup = serializers.CharField(source='primary_muscle_group', read_only=True)
+    formScore = serializers.IntegerField(source='form_score', read_only=True)
+    report = serializers.JSONField(source='report_json', read_only=True)
+    chatHistory = serializers.JSONField(source='chat_history', read_only=True)
+    canChat = serializers.SerializerMethodField()
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+
+    class Meta:
+        model = VideoFormAnalysis
+        fields = [
+            'id',
+            'videoFilename',
+            'userNotes',
+            'weightUsed',
+            'exerciseName',
+            'primaryMuscleGroup',
+            'verdict',
+            'formScore',
+            'report',
+            'chatHistory',
+            'canChat',
+            'createdAt',
+        ]
+
+    def get_canChat(self, obj):
+        return bool(obj.report_json)
+
+
+class VideoChatInputSerializer(serializers.Serializer):
+    message = serializers.CharField(max_length=1000)
+
+    def validate_message(self, value):
+        cleaned = _sanitize_text(value, 1000)
+        if not cleaned:
+            raise serializers.ValidationError('Message cannot be empty.')
+        return cleaned

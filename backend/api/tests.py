@@ -1,10 +1,13 @@
+from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
-from .models import Exercise, WorkoutLog
+from .ai_coach import sanitize_ai_error
+from .models import Exercise, VideoFormAnalysis, WorkoutLog
 
 
 class SecurityAndHeadersTests(TestCase):
@@ -38,6 +41,7 @@ class SecurityAndHeadersTests(TestCase):
             self.assertIn(header, response.headers)
         self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
         self.assertEqual(response.headers['X-Frame-Options'], 'DENY')
+        self.assertIn("media-src 'self' blob: data:", response.headers['Content-Security-Policy'])
 
         favicon = self.client.get('/favicon.svg', HTTP_HOST='localhost')
         self.assertEqual(favicon.status_code, status.HTTP_200_OK)
@@ -80,6 +84,7 @@ class AuthenticationAndAuthorizationTests(TestCase):
             '/api/workouts/',
             '/api/prs/',
             '/api/profile/',
+            '/api/ai/analyses/',
         ]
         for endpoint in protected:
             res = self.api.get(endpoint, HTTP_HOST='localhost')
@@ -246,3 +251,167 @@ class AuthenticationAndAuthorizationTests(TestCase):
             )
             statuses.append(res.status_code)
         self.assertIn(status.HTTP_429_TOO_MANY_REQUESTS, statuses)
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class AIFormCoachTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.api = APIClient()
+        self.exercise = Exercise.objects.create(
+            name='Barbell Back Squat',
+            muscle_group='Legs',
+            equipment='Barbell',
+            category='Compound',
+            instructions='Brace core, sit between hips, and drive up evenly.',
+        )
+        self.user_a = User.objects.create_user(username='coach_user_a', password='StrongPassword!99')
+        self.user_b = User.objects.create_user(username='coach_user_b', password='StrongPassword!99')
+
+    def tearDown(self):
+        cache.clear()
+
+    def _login(self, username: str):
+        res = self.api.post(
+            '/api/auth/login/',
+            data={'username': username, 'password': 'StrongPassword!99'},
+            format='json',
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.api.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+
+    def _sample_report(self):
+        return {
+            'isGymWorkoutVideo': True,
+            'exerciseName': 'Barbell Back Squat',
+            'matchedLibraryExercise': 'Barbell Back Squat',
+            'equipmentDetected': 'Barbell',
+            'primaryMuscleGroup': 'Legs',
+            'primaryMuscles': ['Quadriceps', 'Gluteus Maximus'],
+            'secondaryMuscles': ['Adductors', 'Erector Spinae', 'Core'],
+            'estimatedReps': 5,
+            'cameraAngleFeedback': 'Great 45-degree angle with full body and bar path visible.',
+            'isFormCorrect': False,
+            'verdict': 'NEEDS_ADJUSTMENT',
+            'formScore': 76,
+            'overallSummary': 'Solid depth and bar stability, with mild knee cave on the final two reps.',
+            'whatYouDidWell': ['Consistent squat depth below parallel', 'Controlled eccentric lowering'],
+            'positioningBreakdown': {
+                'stanceAndBase': 'Shoulder-width stance with stable midfoot balance.',
+                'spineAndCore': 'Neutral spine on reps 1-3, slight brace loss on rep 4.',
+                'jointAlignment': 'Right knee drifts slightly inward coming out of the hole.',
+                'barOrWeightPath': 'Bar stays centered over midfoot on most reps.',
+                'rangeOfMotion': 'Hip crease consistently reaches below knee level.',
+                'tempoAndControl': 'Smooth 2-second descent without bouncing.',
+            },
+            'timestampedIssues': [
+                {
+                    'timestamp': '00:11',
+                    'timestampSeconds': 11,
+                    'severity': 'MEDIUM',
+                    'bodyPart': 'Knees',
+                    'issue': 'Knees cave slightly inward during ascent on rep 4.',
+                    'correction': 'Push knees outward in line with toes and screw feet into the floor.',
+                }
+            ],
+            'betterWayToLift': {
+                'setupSteps': ['Set feet shoulder-width', 'Pull bar tight into upper traps', 'Take a big 360-degree breath'],
+                'executionCues': ['Root feet like a tripod', 'Drive knees out over mid-toes', 'Lead chest and hips up together'],
+                'breathingPattern': 'Inhale deeply at the top, hold brace through the bottom, exhale past the sticking point.',
+                'idealTempo': '3-1-1-0 controlled descent with crisp drive up.',
+                'keyFixFirst': 'Actively push your knees outward as you drive out of the bottom.',
+            },
+            'heavyWeightGuide': {
+                'bracingTechnique': 'Use a 360-degree Valsalva brace expanding ribs and obliques against your core wall.',
+                'leverageAndEfficiencyTips': ['Create upper-back shelf tightness by pulling elbows down', 'Keep bar centered over midfoot'],
+                'warmupRampProtocol': ['Empty bar x 10', '50% x 5', '70% x 3', '85% x 1-2'],
+                'safetyAndSpotterSetup': ['Set rack safety pins 2 inches below your bottom squat height'],
+                'weakPointAccessories': ['Paused Back Squats', 'Bulgarian Split Squats', 'Banded Glute Bridges'],
+                'progressionStrategy': 'Add 5 lbs only when all working sets stay at or below RPE 8.5 with zero knee collapse.',
+            },
+            'safetyDisclaimer': 'AI coaching provides educational form guidance and does not replace a certified coach or clinician.',
+        }
+
+    def test_sanitize_ai_error_redacts_api_keys(self):
+        leaked = 'APIError 403 key=AQ.FakeTestKey1234567890abcdefGHIJKLMNOPQRSTUV and AIzaSyD1234567890abcdefGHIJKLMNOPQRSTUV'
+        cleaned = sanitize_ai_error(leaked)
+        self.assertNotIn('AQ.FakeTestKey', cleaned)
+        self.assertNotIn('AIzaSyD123456', cleaned)
+        self.assertIn('[REDACTED]', cleaned)
+
+    def test_unauthenticated_ai_post_requires_auth(self):
+        res = self.api.post('/api/ai/analyze-video/', {}, HTTP_HOST='localhost')
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_rejects_missing_or_invalid_video_file(self):
+        self._login('coach_user_a')
+
+        missing = self.api.post('/api/ai/analyze-video/', {}, format='multipart', HTTP_HOST='localhost')
+        self.assertEqual(missing.status_code, status.HTTP_400_BAD_REQUEST)
+
+        bad_file = SimpleUploadedFile('notes.txt', b'not a video', content_type='text/plain')
+        invalid = self.api.post(
+            '/api/ai/analyze-video/',
+            {'video': bad_file},
+            format='multipart',
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('api.views.continue_coach_chat')
+    @patch('api.views.analyze_workout_video')
+    def test_video_analysis_chat_and_owner_isolation(self, mock_analyze, mock_chat):
+        mock_analyze.return_value = (self._sample_report(), 'v1_test_interaction_1', 'gemini-4-hydrogen')
+        mock_chat.return_value = ('Drive your knees out and keep your lats pinned tight.', 'v1_test_interaction_2')
+
+        self._login('coach_user_a')
+        sample_video = SimpleUploadedFile('squat_set.mp4', b'\x00\x00\x00\x18ftypmp42', content_type='video/mp4')
+        create_res = self.api.post(
+            '/api/ai/analyze-video/',
+            {
+                'video': sample_video,
+                'weight_used': '225 lbs',
+                'notes': '<b>Check</b> my depth and knees',
+            },
+            format='multipart',
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_res.data['exerciseName'], 'Barbell Back Squat')
+        self.assertEqual(create_res.data['primaryMuscleGroup'], 'Legs')
+        self.assertEqual(create_res.data['verdict'], 'NEEDS_ADJUSTMENT')
+        self.assertEqual(create_res.data['formScore'], 76)
+        self.assertEqual(create_res.data['userNotes'], 'Check my depth and knees')
+        analysis_id = create_res.data['id']
+
+        # Follow-up coach chat
+        chat_res = self.api.post(
+            f'/api/ai/analyses/{analysis_id}/chat/',
+            {'message': 'How do I warm up to 275 lbs safely?'},
+            format='json',
+            HTTP_HOST='localhost',
+        )
+        self.assertEqual(chat_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(chat_res.data['chatHistory']), 2)
+        self.assertIn('Drive your knees out', chat_res.data['reply'])
+
+        # List own analyses
+        list_res = self.api.get('/api/ai/analyses/', HTTP_HOST='localhost')
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+
+        # Owner isolation: user B cannot view, chat on, or delete user A's analysis
+        self._login('coach_user_b')
+        self.assertEqual(self.api.get(f'/api/ai/analyses/{analysis_id}/', HTTP_HOST='localhost').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            self.api.post(
+                f'/api/ai/analyses/{analysis_id}/chat/',
+                {'message': 'Steal report'},
+                format='json',
+                HTTP_HOST='localhost',
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(self.api.delete(f'/api/ai/analyses/{analysis_id}/', HTTP_HOST='localhost').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(VideoFormAnalysis.objects.filter(id=analysis_id, user=self.user_a).exists())

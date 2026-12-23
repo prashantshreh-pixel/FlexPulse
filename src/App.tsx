@@ -38,6 +38,7 @@ import { Dashboard } from './components/Dashboard';
 import { LiveWorkout } from './components/LiveWorkout';
 import { ExerciseLibrary } from './components/ExerciseLibrary';
 import { Routines } from './components/Routines';
+import { FormCoach } from './components/FormCoach';
 import { MusicPlayer } from './components/MusicPlayer';
 import { Profile } from './components/Profile';
 import { TermsAndConditions } from './components/TermsAndConditions';
@@ -48,6 +49,7 @@ import {
   Dumbbell,
   BookOpen,
   ClipboardList,
+  Sparkles,
   Music,
   Disc3,
   Play,
@@ -990,6 +992,17 @@ export default function App() {
                 onActivateRoutine={handleActivateRoutine}
               />
             )}
+            {activeTab === 'ai_coach' && (
+              <FormCoach
+                token={token}
+                username={username || 'Athlete'}
+                exercises={exercises}
+                prs={prs}
+                weightUnit={weightUnit}
+                onAddExerciseToSession={handleAddExerciseToSession}
+                onUnauthorized={handleLogout}
+              />
+            )}
             {activeTab === 'music' && (
               <MusicPlayer
                 currentTrack={currentTrack}
@@ -1251,6 +1264,7 @@ export default function App() {
                 { id: 'live_workout', label: 'Today',     icon: Dumbbell, activeIndicator: true },
                 { id: 'exercises',    label: 'Exercises', icon: BookOpen },
                 { id: 'routines',     label: 'Routines',  icon: ClipboardList },
+                { id: 'ai_coach',     label: 'AI Coach',  icon: Sparkles },
                 { id: 'music',        label: 'Music',     icon: Music },
                 { id: 'profile',      label: 'Profile',   icon: User },
                 { id: 'terms',        label: 'Terms & Conditions', icon: FileText },

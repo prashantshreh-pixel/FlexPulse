@@ -179,3 +179,32 @@ class SetLog(models.Model):
             self.is_pr = True
         super().save(*args, **kwargs)
         self.workout.update_total_volume()
+
+
+class VideoFormAnalysis(models.Model):
+    VERDICT_CHOICES = [
+        ('CORRECT', 'Correct Form'),
+        ('NEEDS_ADJUSTMENT', 'Needs Adjustment'),
+        ('HIGH_RISK', 'High Injury Risk'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='form_analyses')
+    video_filename = models.CharField(max_length=255, blank=True, default='')
+    user_notes = models.TextField(blank=True, default='')
+    weight_used = models.CharField(max_length=60, blank=True, default='')
+    exercise_name = models.CharField(max_length=150, default='Workout Clip')
+    primary_muscle_group = models.CharField(max_length=60, default='Full Body')
+    verdict = models.CharField(max_length=30, choices=VERDICT_CHOICES, default='NEEDS_ADJUSTMENT')
+    form_score = models.IntegerField(default=0)
+    report_json = models.JSONField(default=dict)
+    chat_history = models.JSONField(default=list)
+    interaction_id = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'VideoFormAnalyses'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} - {self.exercise_name} ({self.form_score}/100)"

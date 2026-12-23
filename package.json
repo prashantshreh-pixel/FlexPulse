@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "android:sync": "npm run build && npx cap sync android",
+    "android:sync": "node node_modules/vite/bin/vite.js build --mode android && npx cap sync android && node node_modules/vite/bin/vite.js build",
     "android:open": "npx cap open android",
     "test:backend": "backend/env/Scripts/python.exe backend/manage.py test api --verbosity=2",
     "ci": "npm run lint && npm run build && npm run test:backend"
@@ -33,6 +33,7 @@
     "typescript": "~5.8.2"
   },
   "overrides": {
-    "tar": "^8.1.2"
+    "tar": "^8.1.2",
+    "plist": "^5.0.1"
   }
 }

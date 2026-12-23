@@ -34,4 +34,4 @@ RUN rm -f ./backend/*.sqlite3 ./backend/.env && chown -R appuser:appgroup /app
 USER appuser
 EXPOSE 8000
 
-CMD ["sh", "-c", "python backend/manage.py migrate --noinput && python backend/seed.py && gunicorn --chdir backend flexpulse_backend.wsgi:application --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --timeout 60"]
+CMD ["sh", "-c", "python backend/manage.py migrate --noinput && python backend/seed.py && gunicorn --chdir backend flexpulse_backend.wsgi:application --bind 0.0.0.0:${PORT} --workers 2 --threads 4 --timeout 180"]

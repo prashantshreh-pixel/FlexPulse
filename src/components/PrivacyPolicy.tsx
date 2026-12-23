@@ -58,7 +58,7 @@ export const PrivacyPolicy: React.FC<LegalPageProps> = ({ onBack, onSwitchToTerm
             2. How We Use Your Data
           </h2>
           <p className="font-mono text-xs text-[#1a1a1a]/80 leading-relaxed">
-            Your training data is used exclusively to display your workout history, detect new Personal Records, compute session volume and fitness analytics (BMI, FFMI, Waist-to-Height Ratio), and persist your active training splits across sessions. We do not sell, rent, or trade your personal or fitness data to third-party advertisers or data brokers.
+            Your training data is used exclusively to display your workout history, detect new Personal Records, compute session volume and fitness analytics (BMI, FFMI, Waist-to-Height Ratio), and persist your active training splits across sessions. When you voluntarily upload a workout video in the AI Form Coach tab, the clip is sent securely through our backend to Google Gemini solely to generate your form analysis report and is deleted immediately after processing; only the resulting coaching report and your follow-up chat notes are saved to your account. We do not sell, rent, or trade your personal or fitness data to third-party advertisers or data brokers.
           </p>
         </section>
 
