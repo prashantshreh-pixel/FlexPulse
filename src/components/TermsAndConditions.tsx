@@ -58,7 +58,7 @@ export const TermsAndConditions: React.FC<LegalPageProps> = ({ onBack, onSwitchT
             2. Health &amp; Training Disclaimer
           </h2>
           <p className="font-mono text-xs text-[#1a1a1a]/80 leading-relaxed">
-            FlexPulse is a workout logging and strength progression utility, not a medical service or certified coaching provider. Strength training carries inherent physical risks. Consult a qualified physician before beginning any resistance program, especially if you have pre-existing cardiovascular, orthopedic, or metabolic conditions. Calculated metrics such as Estimated 1RM (Epley formula), BMI, FFMI, and Waist-to-Height Ratio are informational estimates only.
+            FlexPulse is a workout logging and strength progression utility, not a medical service or certified coaching provider. Strength training carries inherent physical risks. Consult a qualified physician before beginning any resistance program, especially if you have pre-existing cardiovascular, orthopedic, or metabolic conditions. Calculated metrics such as Estimated 1RM (Epley formula), BMI, FFMI, Waist-to-Height Ratio, and automated AI Form Coach video analyses are informational guidance only and do not replace in-person coaching, spotters, or medical advice.
           </p>
         </section>
 

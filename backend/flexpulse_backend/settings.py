@@ -185,6 +185,10 @@ X_FRAME_OPTIONS = 'DENY'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+AI_VIDEO_MAX_BYTES = 50 * 1024 * 1024
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-4-hydrogen').strip() or 'gemini-4-hydrogen'
 
 if USE_HTTPS:
     SECURE_SSL_REDIRECT = True
@@ -213,6 +217,8 @@ REST_FRAMEWORK = {
         'user': '300/min',
         'auth_login': '10/min',
         'auth_register': '5/min',
+        'ai_video': '20/hour',
+        'ai_chat': '60/hour',
     },
 }
 

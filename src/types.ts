@@ -111,8 +111,89 @@ export interface PersonalRecord {
   achievedAt: string;
 }
 
-export type ViewTab = 'dashboard' | 'live_workout' | 'exercises' | 'routines' | 'music' | 'profile' | 'terms' | 'privacy';
+export type ViewTab = 'dashboard' | 'live_workout' | 'exercises' | 'routines' | 'ai_coach' | 'music' | 'profile' | 'terms' | 'privacy';
 export type WeightUnit = 'lbs' | 'kg';
+
+export type FormVerdict = 'CORRECT' | 'NEEDS_ADJUSTMENT' | 'HIGH_RISK';
+export type IssueSeverity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface FormTimestampIssue {
+  timestamp: string;
+  timestampSeconds: number;
+  severity: IssueSeverity;
+  bodyPart: string;
+  issue: string;
+  correction: string;
+}
+
+export interface PositioningBreakdown {
+  stanceAndBase: string;
+  spineAndCore: string;
+  jointAlignment: string;
+  barOrWeightPath: string;
+  rangeOfMotion: string;
+  tempoAndControl: string;
+}
+
+export interface BetterWayToLift {
+  setupSteps: string[];
+  executionCues: string[];
+  breathingPattern: string;
+  idealTempo: string;
+  keyFixFirst: string;
+}
+
+export interface HeavyWeightGuide {
+  bracingTechnique: string;
+  leverageAndEfficiencyTips: string[];
+  warmupRampProtocol: string[];
+  safetyAndSpotterSetup: string[];
+  weakPointAccessories: string[];
+  progressionStrategy: string;
+}
+
+export interface VideoFormReport {
+  isGymWorkoutVideo: boolean;
+  exerciseName: string;
+  matchedLibraryExercise: string | null;
+  equipmentDetected: string;
+  primaryMuscleGroup: MuscleGroup | 'Full Body' | 'Other';
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  estimatedReps: number;
+  cameraAngleFeedback: string;
+  isFormCorrect: boolean;
+  verdict: FormVerdict;
+  formScore: number;
+  overallSummary: string;
+  whatYouDidWell: string[];
+  positioningBreakdown: PositioningBreakdown;
+  timestampedIssues: FormTimestampIssue[];
+  betterWayToLift: BetterWayToLift;
+  heavyWeightGuide: HeavyWeightGuide;
+  safetyDisclaimer: string;
+}
+
+export interface CoachChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: string;
+}
+
+export interface FormAnalysisRecord {
+  id: number;
+  videoFilename: string;
+  userNotes: string;
+  weightUsed: string;
+  exerciseName: string;
+  primaryMuscleGroup: string;
+  verdict: FormVerdict;
+  formScore: number;
+  report: VideoFormReport;
+  chatHistory: CoachChatMessage[];
+  canChat: boolean;
+  createdAt: string;
+}
 
 export interface MusicTrack {
   id: string;

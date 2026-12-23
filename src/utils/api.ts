@@ -1,8 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 import seedRaw from '../../seed.json';
 import {
+  CoachChatMessage,
   CompletedWorkout,
   Exercise,
+  FormAnalysisRecord,
   PersonalRecord,
   WorkoutDay,
   WorkoutProgram,
@@ -14,6 +16,12 @@ import {
   isValidUsername,
   sanitizeText,
 } from './security';
+import {
+  deleteLocalFormAnalysis,
+  directAnalyzeWorkoutVideo,
+  directSendFormCoachChat,
+  loadLocalFormAnalyses,
+} from './directGeminiCoach';
 
 export type ConnectionMode = 'auto' | 'offline' | 'remote';
 
@@ -1128,4 +1136,261 @@ export async function apiSaveWorkout(
   }
 
   return { unauthorized: false, workout: localWorkout };
+}
+
+export function shouldUseDirectAiMode(token: string): boolean {
+  const apiBase = getApiBaseUrl();
+  return isNativeApp() || isLocalToken(token) || !apiBase;
+}
+
+export async function apiListFormAnalyses(
+  token: string,
+  username = 'Athlete'
+): Promise<{
+  ok: boolean;
+  unauthorized?: boolean;
+  isDirect?: boolean;
+  data: FormAnalysisRecord[];
+  error?: string;
+}> {
+  const apiBase = getApiBaseUrl();
+  if (shouldUseDirectAiMode(token) || !apiBase) {
+    return {
+      ok: true,
+      isDirect: true,
+      data: loadLocalFormAnalyses(username),
+    };
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${apiBase}/ai/analyses/`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      15000
+    );
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true, data: [] };
+    }
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      return {
+        ok: false,
+        data: [],
+        error: formatApiError(errData, 'Failed to load past form analyses.'),
+      };
+    }
+    const raw = (await res.json().catch(() => [])) as FormAnalysisRecord[];
+    return { ok: true, isDirect: false, data: Array.isArray(raw) ? raw : [] };
+  } catch {
+    return {
+      ok: false,
+      data: [],
+      error: 'Unable to reach the FlexPulse server to load saved AI form analyses.',
+    };
+  }
+}
+
+export async function apiAnalyzeWorkoutVideo(
+  token: string,
+  payload: {
+    file: File;
+    weightUsed?: string;
+    notes?: string;
+    username?: string;
+    preferredUnit?: string;
+    libraryExerciseNames?: string[];
+    topPrs?: string[];
+    onProgress?: (stage: string) => void;
+  }
+): Promise<{
+  ok: boolean;
+  unauthorized?: boolean;
+  isDirect?: boolean;
+  data?: FormAnalysisRecord;
+  error?: string;
+}> {
+  const apiBase = getApiBaseUrl();
+  if (shouldUseDirectAiMode(token) || !apiBase) {
+    try {
+      const record = await directAnalyzeWorkoutVideo(payload.file, {
+        username: payload.username || 'Athlete',
+        preferredUnit: payload.preferredUnit || 'lbs',
+        libraryExerciseNames: payload.libraryExerciseNames || [],
+        topPrs: payload.topPrs || [],
+        weightUsed: payload.weightUsed,
+        notes: payload.notes,
+        onProgress: payload.onProgress,
+      });
+      return { ok: true, isDirect: true, data: record };
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === 'AbortError';
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not analyze this workout clip directly.';
+      return {
+        ok: false,
+        isDirect: true,
+        error: isAbort
+          ? 'Video upload or analysis timed out. Try trimming your clip to 10-45 seconds (under 30 MB) and retry.'
+          : msg,
+      };
+    }
+  }
+
+  const formData = new FormData();
+  formData.append('video', payload.file);
+  if (payload.weightUsed && payload.weightUsed.trim()) {
+    formData.append('weight_used', sanitizeText(payload.weightUsed, 60));
+  }
+  if (payload.notes && payload.notes.trim()) {
+    formData.append('notes', sanitizeText(payload.notes, 500));
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${apiBase}/ai/analyze-video/`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      },
+      180000
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true };
+    }
+
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: formatApiError(
+          body,
+          res.status === 429
+            ? 'AI Form Coach rate limit reached. Please wait a little before analyzing another video.'
+            : 'Video analysis failed. Please try a shorter MP4 or MOV clip.'
+        ),
+      };
+    }
+
+    return { ok: true, isDirect: false, data: body as FormAnalysisRecord };
+  } catch (err) {
+    const isAbort = err instanceof DOMException && err.name === 'AbortError';
+    return {
+      ok: false,
+      error: isAbort
+        ? 'Video analysis timed out. Try trimming your video to 10-45 seconds (under 30 MB) and retry.'
+        : 'Could not reach the FlexPulse AI server. Check your internet connection or Server Sync URL.',
+    };
+  }
+}
+
+export async function apiSendFormCoachChat(
+  token: string,
+  analysisId: number,
+  message: string,
+  username = 'Athlete'
+): Promise<{
+  ok: boolean;
+  unauthorized?: boolean;
+  reply?: string;
+  chatHistory?: CoachChatMessage[];
+  error?: string;
+}> {
+  const apiBase = getApiBaseUrl();
+  if (shouldUseDirectAiMode(token) || !apiBase) {
+    try {
+      const result = await directSendFormCoachChat(username, analysisId, message);
+      return {
+        ok: true,
+        reply: result.reply,
+        chatHistory: result.chatHistory,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not get a reply from AI Coach right now.',
+      };
+    }
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${apiBase}/ai/analyses/${analysisId}/chat/`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ message: sanitizeText(message, 1000) }),
+      },
+      60000
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true };
+    }
+
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: formatApiError(body, 'Could not get a reply from AI Coach right now.'),
+      };
+    }
+
+    return {
+      ok: true,
+      reply: typeof body.reply === 'string' ? body.reply : '',
+      chatHistory: Array.isArray(body.chatHistory) ? (body.chatHistory as CoachChatMessage[]) : [],
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Connection interrupted while talking to AI Coach. Please try again.',
+    };
+  }
+}
+
+export async function apiDeleteFormAnalysis(
+  token: string,
+  analysisId: number,
+  username = 'Athlete'
+): Promise<{ ok: boolean; unauthorized?: boolean; error?: string }> {
+  const apiBase = getApiBaseUrl();
+  if (shouldUseDirectAiMode(token) || !apiBase) {
+    deleteLocalFormAnalysis(username, analysisId);
+    return { ok: true };
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${apiBase}/ai/analyses/${analysisId}/`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      15000
+    );
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, unauthorized: true };
+    }
+    if (res.ok || res.status === 204) {
+      return { ok: true };
+    }
+    const body = await res.json().catch(() => ({}));
+    return { ok: false, error: formatApiError(body, 'Failed to delete analysis.') };
+  } catch {
+    return { ok: false, error: 'Network error deleting analysis.' };
+  }
 }
